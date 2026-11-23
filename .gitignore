@@ -1,0 +1,30 @@
+# ===== 发布产物：只作为 GitHub Release 资产，绝不进入 Git 历史 =====
+dist/
+*.zip
+*.7z
+*.rar
+
+# ===== 大文件 / 模型权重（如需公开请单独用 release 资产分发）=====
+*.gguf
+*.safetensors
+*.bin
+*.onnx
+
+# ===== 隐私与密钥 =====
+.env
+.env.*
+*.key
+*.pem
+*.pfx
+secrets*
+credentials*
+config.local.*
+
+# ===== 本地杂项 =====
+logs/
+*.log
+.vs/
+.vscode/*
+!.vscode/extensions.json
+Thumbs.db
+.DS_Store
