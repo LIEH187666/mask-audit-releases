@@ -1,0 +1,1415 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>遮掩合规检查 · 本地版</title>
+<style>
+  :root{--bg:#0f1220;--panel:#171b2e;--panel2:#1e2340;--text:#e8ebff;--muted:#9aa3c7;--accent:#6c8cff;--ok:#3ddc97;--warn:#ffc857;--bad:#ff6b6b;--line:#2a3050;--input:#0d1020;--row:#12162a;--pre:#0a0d18;--hover:#1b2038;--pop:#232a4a;--side:#0b0e19;--toast:#2a3358;--notice:#141a30;color-scheme:dark}
+  body.light{--bg:#f4f6fb;--panel:#ffffff;--panel2:#eef1f9;--text:#1b2036;--muted:#5b647f;--accent:#3f63e0;--ok:#12815a;--warn:#9a6a00;--bad:#c0392b;--line:#d8deee;--input:#ffffff;--row:#f6f8fd;--pre:#f1f4fb;--hover:#eaeffb;--pop:#ffffff;--side:#ffffff;--toast:#ffffff;--notice:#eef3ff;color-scheme:light}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.55 "Microsoft YaHei",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);overflow-x:hidden}
+  button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:9px 14px;background:var(--accent);color:#fff}
+  button.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+  button.danger{background:#3a1d26;color:#ffb3b3;border:1px solid #5a2a36}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  input,textarea,select{font:inherit;background:var(--input);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;width:100%}
+  textarea{min-height:70px;resize:vertical}
+  .app{display:flex;min-height:100vh}
+  .side{width:200px;background:var(--side);border-right:1px solid var(--line);padding:18px 12px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column}
+  .brand{font-weight:700;font-size:16px;margin:0 0 18px 8px;line-height:1.35}
+  .brand small{display:block;color:var(--muted);font-weight:400;font-size:11px;margin-top:3px}
+  .nav{display:flex;flex-direction:column;gap:4px;flex:1;min-height:0;overflow:auto}
+  .nav button{background:transparent;text-align:left;color:var(--muted);padding:10px 12px;flex:0 0 auto;white-space:nowrap}
+  .nav button.active{background:var(--panel2);color:var(--text)}
+  .main{flex:1;padding:22px 26px;max-width:1320px;min-width:0}
+  h2{margin:0 0 14px;font-size:18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px;min-width:0}
+  .drop{border:2px dashed #3a4370;border-radius:14px;padding:32px;text-align:center;color:var(--muted);transition:.2s}
+  .drop.hot{border-color:var(--accent);background:var(--row);color:var(--text)}
+  .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .row > *{flex:none}
+  .grow{flex:1!important;min-width:220px}
+  .hint{color:var(--muted);font-size:12px}
+  .bar{height:10px;background:var(--input);border-radius:99px;overflow:hidden;border:1px solid var(--line)}
+  .bar > i{display:block;height:100%;width:0;background:linear-gradient(90deg,#6c8cff,#3ddc97);transition:width .4s}
+  .bar > i.running{background-size:200% 100%;animation:flow 1.6s linear infinite}
+  @keyframes flow{0%{filter:brightness(1)}50%{filter:brightness(1.35)}100%{filter:brightness(1)}}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{color:var(--muted);font-weight:500;position:sticky;top:0;background:var(--panel)}
+  tr.click{cursor:pointer}
+  tr.click:hover{background:var(--hover)}
+  .chip{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;background:var(--panel2)}
+  .sev-高{color:#ffb3b3;background:#3a1d26}.sev-中{color:#ffe1a3;background:#3a3018}
+  .sev-未发现,.sev-通过{color:#a9f3d3;background:#13332a}
+  .sev-不通过{color:#ffb3b3;background:#3a1d26}.sev-待人工{color:#ffe1a3;background:#3a3018}
+  .sev-未检查{color:#c9d0f2;background:#232945}
+  .sev-参考件{color:#b9c6ff;background:#1b2140;border:1px dashed #3a4370}
+  .sev-已复核{color:#a9f3d3;background:#13332a;border:1px solid #2f8f68}
+  .reviewNote{color:#5fd39a;font-size:12px;margin-top:2px}
+  pre{background:var(--pre);border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;max-height:300px;font-size:12px}
+  .tabs{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+  .tabs button{background:var(--panel2);color:var(--muted)}
+  .tabs button.active{background:var(--accent);color:#fff}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+  .switch{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--row);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .switch input{width:auto}
+  #toast{position:fixed;right:20px;bottom:20px;background:var(--toast);border:1px solid var(--line);padding:12px 16px;border-radius:10px;display:none;max-width:380px;z-index:60}
+  .modal{position:fixed;inset:0;background:rgba(4,6,14,.82);display:flex;align-items:center;justify-content:center;padding:20px;z-index:50}
+  .modal .box{background:var(--panel);border:1px solid var(--line);border-radius:16px;max-width:760px;max-height:90vh;overflow:auto;padding:26px}
+  .modal h3{margin:0 0 12px;font-size:19px}
+  .modal ul{margin:8px 0 16px 18px;padding:0;color:var(--text)}
+  .modal li{margin:7px 0}
+  .modal label{display:flex;gap:10px;align-items:flex-start;background:var(--row);padding:12px;border-radius:10px;border:1px solid var(--line)}
+  .modal input{width:auto;margin-top:3px}
+  .kv{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;font-size:13px}
+  .kv b{color:var(--muted);font-weight:500}
+  .muted{color:var(--muted)}
+  abbr.term{border-bottom:1px dotted #6c8cff;cursor:help;text-decoration:none}
+  .glossary{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px 18px;font-size:13px}
+  .glossary dt{color:var(--text);font-weight:600;margin-top:10px}
+  .glossary dd{margin:2px 0 0;color:var(--muted)}
+  .notice{background:var(--notice);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:10px 12px;font-size:13px;color:var(--text)}
+  .full-only{display:block}
+  body.compact .full-only{display:none!important}
+  .compact-only{display:none}
+  body.compact .compact-only{display:block}
+  .modeSwitch{display:flex;gap:6px;margin-top:10px;padding:10px 8px 0;flex:none;border-top:1px solid var(--line);background:var(--side);position:relative;z-index:1}
+  .modeSwitch button{flex:1;font-size:12px;padding:6px 0;background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
+  .modeSwitch button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+  .toolbar select,.toolbar input{width:auto;min-width:130px}
+  th.sortable{cursor:pointer;user-select:none;white-space:nowrap}
+  th.sortable:hover{color:var(--text)}
+  .pages a{color:var(--accent);text-decoration:none;margin-right:2px}
+  .pages a:hover{text-decoration:underline}
+  .termPop{position:fixed;z-index:70;background:var(--pop);border:1px solid var(--line);border-radius:10px;padding:10px 12px;max-width:380px;font-size:12px;line-height:1.6;color:var(--text);display:none;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+  #detail{scroll-margin-top:16px}
+  .previewText{white-space:pre-wrap;font-size:13px;line-height:1.75;background:var(--input);border:1px solid var(--line);border-radius:10px;padding:14px;margin:0}
+  .previewText mark{background:#ffd75e;color:#101426;padding:0 2px;border-radius:2px;font-weight:600}
+  #previewBody img{width:100%;border-radius:8px;border:1px solid var(--line);display:block}
+  #previewBody details{margin-top:10px}
+  #previewBody summary{cursor:pointer;color:var(--muted);font-size:12px;margin-bottom:6px}
+  .themeSwitch{display:flex;gap:6px;margin-top:6px;padding:0 8px 10px;flex:none}
+  .themeSwitch button{flex:1;font-size:12px;padding:6px 0;background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
+  .themeSwitch button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .hitList{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+  .hit{border:1px solid var(--line);background:var(--row);border-radius:10px;padding:10px 12px}
+  .hit .hitHead{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .hit .hitTerm{font-weight:600}
+  .hit .hitSnip{color:var(--muted);font-size:12px;margin-top:4px;word-break:break-all}
+  body.light .sev-高{color:#b3261e;background:#fdecea}
+  body.light .sev-中{color:#8a5a00;background:#fff4d6}
+  body.light .sev-未发现,body.light .sev-通过{color:#0f6b45;background:#e6f7ef}
+  body.light .sev-不通过{color:#b3261e;background:#fdecea}
+  body.light .sev-待人工{color:#8a5a00;background:#fff4d6}
+  body.light .sev-未检查{color:#4a5372;background:#eef1f9}
+  body.light .sev-参考件{color:#3f63e0;background:#eef3ff;border:1px dashed #b9c6ff}
+  body.light .sev-已复核{color:#0f6b45;background:#dff7ea;border:1px solid #9bd8bc}
+  body.light .reviewNote{color:#1f7a52}
+  body.light button.danger{background:#fdeceb;color:#b3261e;border:1px solid #f3c2bd}
+  body.light .termPop{box-shadow:0 8px 24px rgba(20,30,60,.18)}
+  @media(max-width:900px){
+    .app{flex-direction:column}
+    .side{position:static;width:100%;height:auto;flex-direction:row;align-items:center;gap:10px;padding:8px 10px;border-right:0;border-bottom:1px solid var(--line);overflow-x:auto}
+    .brand{margin:0;font-size:14px;white-space:nowrap}
+    .brand small{display:none}
+    .nav{flex-direction:row;gap:4px;overflow-x:auto;flex:1;min-height:0}
+    .nav button{padding:8px 10px}
+    .modeSwitch{margin:0;padding:0;border:0;background:transparent}
+    .modeSwitch button{padding:6px 10px;white-space:nowrap}
+    .themeSwitch{margin:0;padding:0;flex:none}
+    .themeSwitch button{padding:6px 10px;white-space:nowrap}
+    .main{padding:14px;max-width:none}
+    #resultTable thead{display:none}
+    #resultTable,#resultTable tbody,#resultTable tr,#resultTable td{display:block;width:auto}
+    #resultTable tr{background:var(--row);border:1px solid var(--line);border-radius:10px;margin-bottom:8px;padding:8px 10px}
+    #resultTable td{display:flex;justify-content:space-between;gap:12px;border:0;padding:4px 0}
+    #resultTable td::before{content:attr(data-label);color:var(--muted);font-size:12px;flex:none}
+    #resultTable td:first-child{font-weight:600;border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:4px}
+    #resultTable td:first-child::before{content:''}
+    .tableWrap{max-height:none!important;overflow:visible!important}
+    .kv{grid-template-columns:96px 1fr}
+    .modal .box{padding:16px}
+    #previewModal .box{width:96vw}
+  }
+  @media(max-width:520px){
+    .modeSwitch button,.themeSwitch button{font-size:11px;padding:5px 6px}
+    .nav button{font-size:12px;padding:7px 8px}
+  }
+</style>
+</head>
+<body>
+<div id="disclaimer" class="modal" style="display:none">
+  <div class="box">
+    <h3>数据安全与个人信息保护声明</h3>
+    <p class="muted">首次使用前，请阅读并确认以下内容。确认结果仅保存在本机。</p>
+    <ul>
+      <li>本工具完全在本机运行，材料与检查报告不上传云端；检查过程只读取、不修改原始文件。</li>
+      <li>依据《中华人民共和国数据安全法》《中华人民共和国个人信息保护法》，处理学生姓名、照片、联系方式等个人信息应遵循合法、正当、必要和最小化原则；其中人脸、身份证件号码、生物识别信息等属于<abbr class="term" title="《个人信息保护法》第二十八条：一旦泄露或被非法使用，容易导致人格尊严受到侵害或者人身、财产安全受到危害的个人信息，包括生物识别、宗教信仰、特定身份、医疗健康、金融账户、行踪轨迹等，以及不满十四周岁未成年人的个人信息。">敏感个人信息</abbr>，处理时应具有特定目的和充分必要性，并取得单独同意。</li>
+      <li>请仅在获得授权的评审、自查范围内使用本工具，不得用于与评审无关的用途。</li>
+      <li>检查报告仅限内部使用；确需外发时，请先人工复核并做脱敏处理。</li>
+      <li>临时解压文件在任务结束后自动清理；检查报告保留在指定目录，可随时手动删除。</li>
+      <li>工具输出为辅助判断结果，不替代人工复核，最终结论由使用者负责。</li>
+    </ul>
+    <label><input type="checkbox" id="agree"><span>我已阅读并理解上述内容，确认在授权范围内使用，并对数据处理行为负责。</span></label>
+    <div class="row" style="justify-content:flex-end;margin-top:16px">
+      <button id="acceptBtn" disabled>同意并继续</button>
+    </div>
+  </div>
+</div>
+
+<div class="app">
+  <aside class="side">
+    <div class="brand">遮掩合规检查<small id="appVersion">V0.1.1 · 盲审自查 · 数据不出本机</small></div>
+    <nav class="nav" id="nav">
+      <button data-tab="new" class="active">新建检查</button>
+      <button data-tab="rules">规则配置</button>
+      <button data-tab="result">检查结果</button>
+      <button data-tab="errors">问题与日志</button>
+      <button data-tab="about">关于与术语</button>
+    </nav>
+    <div class="modeSwitch" id="modeSwitch">
+      <button data-mode="compact" title="只显示常用功能">精简</button>
+      <button data-mode="full" title="显示全部开关与高级参数">完整</button>
+    </div>
+    <div class="themeSwitch" id="themeSwitch">
+      <button data-theme="dark" title="深色配色">深色</button>
+      <button data-theme="light" title="浅色配色">浅色</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div id="offlineBanner" style="display:none;background:#7a1f1f;color:#fff;padding:10px 14px;border-radius:8px;margin-bottom:12px;line-height:1.6">
+      与本地服务断开：请确认黑色命令行窗口仍在运行。<br>
+      如果重新启动过工具，请使用新打开的网页（端口可能从 8765 变为 8766 等）。
+    </div>
+    <!-- 新建检查 -->
+    <section id="tab-new">
+      <h2>新建检查</h2>
+      <div class="card">
+        <div id="drop" class="drop">
+          <div style="font-size:16px;margin-bottom:6px">将压缩包或单个文档拖到此处</div>
+          <div class="hint">压缩包支持 ZIP、7Z、RAR；文档支持 PDF、Word、PowerPoint、Excel（2007 及以上格式）</div>
+          <div class="hint" style="margin-top:6px">未标注“遮掩版 / 非遮掩版”的文件同样纳入检查，并在结果中标注版本状态</div>
+          <div class="hint" style="margin-top:6px">使用期间请保持黑色命令行窗口开启；关闭后网页会提示“与本地服务断开”</div>
+          <div class="hint" style="margin-top:6px">从微信直接拖“文件夹”浏览器读不了：请压缩成 ZIP 拖入，或把文件夹路径填到下方</div>
+          <div class="row" style="justify-content:center;margin-top:14px">
+            <button class="ghost" id="pickZip">选择压缩包</button>
+            <button class="ghost" id="pickDoc">选择文档</button>
+          </div>
+          <input type="file" id="fileZip" accept=".zip,.7z,.rar" hidden>
+          <input type="file" id="fileDoc" accept=".pdf,.docx,.pptx,.xlsx" hidden>
+        </div>
+        <div id="uploadBox" style="display:none;margin-top:12px">
+          <div class="bar"><i id="uploadBar"></i></div>
+          <div class="row" style="justify-content:space-between;margin-top:6px">
+            <span class="hint" id="uploadText"></span>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h2 style="font-size:15px">或指定已解压的资料文件夹</h2>
+        <div class="row">
+          <input class="grow" id="folderPath" placeholder="例如 D:\挑战杯\学院申报资料\管理学院">
+          <button id="runFolder">开始检查</button>
+        </div>
+        <div class="hint" style="margin-top:8px">适用于已解压的学院汇总目录。检查报告写入该目录下的 _遮眼检查报告 子目录，不修改原始材料。</div>
+        <div class="hint" id="pathWarn" style="display:none;margin-top:6px;color:var(--warn)">路径较长，可能受 Windows 260 字符限制。建议把资料文件夹移到较短的路径（如 D:\检查资料）后再检查。</div>
+      </div>
+      <div class="card" id="progressCard" style="display:none">
+        <div class="row" style="justify-content:space-between">
+          <b id="jobState">准备中</b>
+          <div class="row">
+            <button class="ghost" id="gotoResult" style="display:none">查看检查结果</button>
+            <button class="ghost" id="cancel">取消检查</button>
+          </div>
+        </div>
+        <div class="bar" style="margin:12px 0"><i id="bar"></i></div>
+        <div class="row" style="justify-content:space-between;margin-bottom:6px">
+          <span class="hint" id="progressPct">0%</span>
+          <span class="hint" id="etaText"></span>
+        </div>
+        <div class="hint" id="jobMeta"></div>
+        <pre id="logBox"></pre>
+      </div>
+    </section>
+
+    <!-- 规则 -->
+    <section id="tab-rules" style="display:none">
+      <h2>规则配置</h2>
+      <div class="hint compact-only" style="margin-bottom:10px">当前为精简模式，只显示常用选项；需要全部开关与高级参数时，点左下角切换到“完整”。</div>
+      <div class="card">
+        <h2 style="font-size:15px">按指南生成规则包</h2>
+        <div class="hint">步骤：下载模板或复制提示句 → 把提示句、模板与《遮掩指南》交给其他 AI → 将生成的 JSON 导入本工具。</div>
+        <div class="row" style="margin-top:10px">
+          <button class="ghost" id="dlTemplate">下载模板</button>
+          <button class="ghost" id="copyPrompt">复制提示句</button>
+          <button class="ghost" id="llmGuide">用本地模型读取指南</button>
+          <button id="importPack">导入规则包</button>
+          <input type="file" id="packFile" accept=".json,application/json" hidden>
+          <input type="file" id="guideFile" accept=".pdf,.docx,.txt,.md" hidden>
+        </div>
+        <div class="hint" style="margin-top:6px">本地模型默认关闭，不装也不影响使用；需要时先在下方勾选“启用本地语义模型”，并确认 Ollama 已启动。读取失败时仍可用“提示句 + 导入”方式。</div>
+        <div id="packInfo" class="hint" style="margin-top:10px">当前未导入规则包，使用工具内置规则。</div>
+      </div>
+      <div class="card">
+        <h2 style="font-size:15px">检查项</h2>
+        <div class="grid" id="toggles"></div>
+        <div class="hint" id="checkHint" style="margin-top:10px">标注“下一版本”的项目当前不参与检查。所有开关在保存后于下一次检查生效。</div>
+      </div>
+      <div class="card full-only">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px">
+          <h2 style="font-size:15px;margin:0">完整检查项（来自指南开关清单）</h2>
+          <label class="row" style="gap:6px"><input type="checkbox" id="showAdvanced" style="width:auto"> <span>显示高级与实验项</span></label>
+        </div>
+        <div class="hint">默认只显示常用且已生效的基础项；高级项含高精度识别或尚未完全实现的规则，需要时展开。</div>
+        <div id="switchGroups" style="margin-top:12px"></div>
+        <div class="row" style="margin-top:12px"><button id="saveSwitches">保存全部开关</button><span class="hint" id="switchSummary"></span></div>
+      </div>
+      <div class="card">
+        <h2 style="font-size:15px">敏感词表</h2>
+        <div class="grid">
+          <div><div class="hint">本校校名（每行一个）</div><textarea id="school_full"></textarea></div>
+          <div><div class="hint">学校前名与历史名称（每行一个）</div><textarea id="school_former"></textarea></div>
+          <div><div class="hint">校名简称（每行一个）</div><textarea id="school_abbr"></textarea></div>
+          <div><div class="hint">二级学院名称（每行一个）</div><textarea id="college_terms"></textarea></div>
+          <div><div class="hint">自定义敏感词（每行一个）</div><textarea id="extra_terms"></textarea></div>
+          <div class="full-only"><div class="hint">允许单独出现、不判定为违规的词（每行一个）</div><textarea id="allowed_alone"></textarea></div>
+        </div>
+      </div>
+      <div class="card full-only">
+        <h2 style="font-size:15px">参数</h2>
+        <div class="grid">
+          <div><div class="hint"><abbr class="term" title="模型判定“此处是人脸”所需的最低把握程度，取值范围 0.5–0.95。值越高越严格，漏检与误检的平衡点需按实际材料调整。">人脸检测置信度</abbr>（0.5–0.95）</div><input id="face_conf" type="number" step="0.05" min="0.5" max="0.95"></div>
+          <div><div class="hint"><abbr class="term" title="用拉普拉斯算子计算人脸区域方差，衡量图像清晰程度。分数越低说明越模糊，通常意味着已做模糊或马赛克处理。">人脸清晰度阈值</abbr>（拉普拉斯方差）</div><input id="face_sharp" type="number" step="1"></div>
+          <div><div class="hint"><abbr class="term" title="本地语义模型默认关闭，不需要安装 Ollama，也不占额外存储。需要时再勾选并填写模型名称。">本地语义模型</abbr>（可选）</div>
+            <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="llm_enabled" style="width:auto"> 启用（默认关闭）</label></div>
+          <div><div class="hint">本地语义模型名称</div><input id="llm_model" placeholder="启用后才需要填写"></div>
+          <div><div class="hint"><abbr class="term" title="本地模型服务的接口地址，默认 http://127.0.0.1:11434。模型不可用时，工具自动降级为规则判断并给出提示。">本地模型服务地址</abbr></div><input id="llm_url"></div>
+          <div><div class="hint"><abbr class="term" title="历史资料所在的上级目录，仅在需要通过学院名称定位文件夹时使用；日常使用可留空。">资料根目录（可选）</abbr></div><input id="data_root"></div>
+        </div>
+      </div>
+      <div class="row"><button id="saveRules">保存规则</button><span class="hint">规则文件：MaskAudit-App\rules.json</span></div>
+    </section>
+
+    <!-- 结果 -->
+    <section id="tab-result" style="display:none">
+      <h2>检查结果</h2>
+      <div class="card" id="summaryCard" style="display:none">
+        <div class="row" style="gap:16px;flex-wrap:wrap" id="summaryRow"></div>
+        <div class="hint" style="margin-top:10px">结论说明：<abbr class="term" title="出现校名、DOI 或指导教师信息，通常可直接识别申报单位或人员，建议修改后再提交。">建议修改</abbr> / <abbr class="term" title="出现学院名称、职称、清晰人脸或元数据痕迹，需结合上下文判断，建议人工复核。">建议复核</abbr> / <abbr class="term" title="未命中任何检查项，仍建议抽查版式与图片。">未见异常</abbr> / <abbr class="term" title="文件损坏、加密或格式不受支持，未能完成检查。">未检查</abbr></div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div class="hint" id="reportPath">尚无检查报告</div>
+          <div class="row">
+            <button class="ghost" id="openReport">打开报告目录</button>
+            <button class="danger" id="deleteReport">删除本报告</button>
+          </div>
+        </div>
+        <div class="toolbar" id="resultFilter">
+          <select id="fSev"><option value="">全部处理建议</option>
+            <option value="高">建议修改</option>
+            <option value="中">建议复核</option>
+            <option value="未发现">未见异常</option>
+            <option value="通过">通过</option>
+            <option value="不通过">不通过</option>
+            <option value="待人工">待人工</option>
+            <option value="已复核">人工已复核</option>
+            <option value="未检查">未检查</option>
+            <option value="参考件">参考件</option>
+          </select>
+          <select id="fProj"><option value="">全部项目</option></select>
+          <select id="fScope">
+            <option value="">全部版本</option>
+            <option value="遮掩版">遮掩版</option>
+            <option value="非遮掩版">非遮掩版</option>
+            <option value="未标注">未标注</option>
+          </select>
+          <input id="fText" placeholder="按文件名筛选">
+          <button class="ghost" id="fReset">重置</button>
+          <span class="hint" id="fCount"></span>
+        </div>
+        <div class="tableWrap" style="overflow:auto;max-height:540px">
+          <table id="resultTable"><thead><tr>
+            <th class="sortable" data-sort="seq">序号</th><th class="sortable" data-sort="file">文件</th><th class="sortable" data-sort="kind">类型</th><th class="sortable" data-sort="scope"><abbr class="term" title="依据目录或文件名判断文件属于遮掩版、非遮掩版，或未作标注。未标注的文件同样纳入检查。">遮掩版本</abbr></th><th class="sortable" data-sort="pages">页数</th><th class="sortable" data-sort="c校名">校名</th><th class="sortable" data-sort="c学院">学院</th><th class="sortable" data-sort="cDOI"><abbr class="term" title="数字对象唯一标识符，论文的永久标识，可用于反查作者与单位。">DOI</abbr></th><th class="sortable" data-sort="c指导老师">导师</th><th class="sortable" data-sort="c职称">职称</th><th class="sortable" data-sort="c人脸">人脸</th><th class="sortable" data-sort="c元数据"><abbr class="term" title="文件属性中的作者、最后保存者、单位等字段命中敏感信息。命中不代表正文泄露，需人工确认是否为历史残留。">元数据</abbr></th><th class="sortable" data-sort="severity">处理建议</th>
+          </tr></thead><tbody></tbody></table>
+        </div>
+        <div class="hint" style="margin-top:8px">点击任意一行可在弹窗中查看该文件的命中详情与定位预览。</div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px">
+          <h2 style="font-size:15px;margin:0">批注</h2>
+          <span class="hint" id="noteState">仅保存在本机，自动保存</span>
+        </div>
+        <div class="hint" id="noteTarget" style="margin-bottom:8px">当前没有可批注的报告</div>
+        <textarea id="reportNote" placeholder="给这次检查写批注，例如：已通知负责人修改第 3 页校名；照片需统一打码……" style="width:100%;min-height:88px;box-sizing:border-box"></textarea>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px">
+          <h2 style="font-size:15px;margin:0">历史报告</h2>
+          <div class="row">
+            <button class="ghost" id="refreshReports">刷新列表</button>
+            <button class="ghost" id="deleteSelected">删除选中</button>
+            <button class="danger" id="deleteAllReports">清空全部</button>
+          </div>
+        </div>
+        <div class="hint" style="margin-bottom:8px">每次检查生成独立目录，不会覆盖旧结果。点“查看结果”可重新打开历史报告；批注会自动保存在报告目录里。删除仅清理报告，不影响原始资料。</div>
+        <div id="reportList" class="muted">暂无报告</div>
+      </div>
+    </section>
+
+    <!-- 问题与日志 -->
+    <section id="tab-errors" style="display:none">
+      <h2>问题与日志</h2>
+      <div class="card">
+        <h3 style="font-size:15px;margin-top:0">需要处理的问题</h3>
+        <div class="hint" style="margin-bottom:8px">按文件列出未能完成检查的原因与建议；处理后可重新提交检查。</div>
+        <div id="fileErrs" class="muted">暂无</div>
+      </div>
+      <div class="card">
+        <h3 style="font-size:15px;margin-top:0">运行提示</h3>
+        <div id="errList" class="muted">暂无</div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px">
+          <h3 style="font-size:15px;margin:0">运行日志</h3>
+          <button class="ghost" id="exportLog">导出日志</button>
+        </div>
+        <pre id="logFull"></pre>
+      </div>
+    </section>
+
+    <!-- 关于 -->
+    <section id="tab-about" style="display:none">
+      <h2>关于与术语</h2>
+      <div class="card">
+        <div class="kv">
+          <b>版本</b><span id="aboutVersion">V0.1.1</span>
+          <b>数据边界</b><span>仅监听本机 127.0.0.1；材料、报告与日志均不上传；不修改原始文件</span>
+          <b>支持格式</b><span>压缩包：ZIP、7Z、RAR（含嵌套压缩包）；文档：PDF、DOCX、PPTX、XLSX</span>
+          <b>检查范围</b><span>默认检查全部受支持文件，并标注遮掩版、非遮掩版或未标注</span>
+          <b>临时文件</b><span>解压目录与上传文件在任务结束后自动清理；有命中的原文件会留一份在报告目录，便于定位预览</span>
+          <b>报告位置</b><span>每次检查生成独立目录，保存在本机数据目录（%LOCALAPPDATA%\MaskAudit\reports），不会覆盖历史结果；可在“检查结果”页统一打开或删除</span>
+          <b>模型策略</b><span>本地优先，可配置内网模型；不可用时自动降级为规则判断并提示</span>
+        </div>
+        <div class="row" style="margin-top:14px"><button class="ghost" id="showDisclaimer">重新查看声明</button></div>
+      </div>
+      <div class="card">
+        <h2 style="font-size:15px">术语说明</h2>
+        <dl class="glossary">
+          <div><dt>盲审（匿名评审）</dt><dd>评审过程中隐去申报单位、指导教师与学生身份等信息，仅依据作品本身评价。</dd></div>
+          <div><dt>遮掩（脱敏）</dt><dd>用色块、马赛克、占位符等方式，使敏感信息不可识别。仅删除文字但保留可复原信息不算有效遮掩。</dd></div>
+          <div><dt>遮掩版 / 非遮掩版 / 未标注</dt><dd>按目录或文件名识别的版本状态。未标注的文件不会被跳过，而是按待检文件处理。</dd></div>
+          <div><dt>申报书表头</dt><dd>申报书首页表格中的申报者、负责人、项目名称、学院等字段，是盲审重点核对区域。</dd></div>
+          <div><dt>DOI</dt><dd>数字对象唯一标识符（Digital Object Identifier），论文的永久标识，可反查作者与单位。</dd></div>
+          <div><dt>OCR</dt><dd>光学字符识别（Optical Character Recognition），从图片或扫描件中提取文字。</dd></div>
+          <div><dt>文本层</dt><dd>文档中可直接提取的文字数据。扫描件通常只有图像、没有文本层，需要人工查看。</dd></div>
+          <div><dt>人脸检测置信度</dt><dd>模型判定人脸的把握程度阈值，越高越严格。</dd></div>
+          <div><dt>清晰度阈值</dt><dd>用拉普拉斯方差衡量人脸区域清晰程度；低于阈值视为已模糊或马赛克处理。</dd></div>
+          <div><dt>元数据</dt><dd>文档属性中的作者、单位、标题等信息，可能在不经意间泄露身份。</dd></div>
+          <div><dt>元数据检查</dt><dd>读取 PDF 与 Office 属性字段，与敏感词表、教师名单比对。命中说明文件属性可能泄露信息，不代表正文泄露，需人工确认是否为历史残留。</dd></div>
+          <div><dt>扫描件 OCR 复核</dt><dd>对没有文本层的页面做本地文字识别，再用同一套规则复检，结果是辅助证据，需人工确认。</dd></div>
+          <div><dt>敏感词表</dt><dd>用于判定违规的校名、前名、简称、学院名称与自定义词集合。</dd></div>
+          <div><dt>本地语义模型</dt><dd>运行在本机或内网的语言模型，用于辅助判断文本语义，材料不出本机。</dd></div>
+        </dl>
+      </div>
+      <div class="card">
+        <h2 style="font-size:15px">当前限制</h2>
+        <div class="notice">旧版二进制格式（.doc / .ppt / .xls）与 WPS 专有格式暂不支持，请另存为新格式或导出 PDF。其他高校名称、学生姓名、学生与导师照片归属将在后续版本开放。OCR 复核覆盖 PDF 与 Office 内嵌图片；手写、竖排、低分辨率内容的识别率有限，结果过少时会在备注中提示人工查看，命中项仍需人工确认。</div>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="toast"></div>
+<div id="termPop" class="termPop"></div>
+<div id="detailModal" class="modal" style="display:none">
+  <div class="box" style="max-width:920px;width:100%">
+    <div class="row" style="justify-content:space-between;align-items:flex-start">
+      <h3 id="detailTitle" style="margin:0;font-size:16px">文件详情</h3>
+      <div class="row">
+        <button class="ghost" id="detailOpen">打开原文件</button>
+        <button class="ghost" id="detailOpenAs">选择打开方式…</button>
+        <button class="ghost" id="detailClose">关闭</button>
+      </div>
+    </div>
+    <div id="detailBody" style="max-height:72vh;overflow:auto;margin-top:10px"></div>
+  </div>
+</div>
+<div id="previewModal" class="modal" style="display:none">
+  <div class="box" style="max-width:1000px;width:100%">
+    <div class="row" style="justify-content:space-between;align-items:flex-start">
+      <h3 id="previewTitle" style="margin:0;font-size:16px">文件定位预览</h3>
+      <div class="row">
+        <button class="ghost" id="previewOpen">打开原文件</button>
+        <button class="ghost" id="previewClose">关闭</button>
+      </div>
+    </div>
+    <div class="hint" id="previewHint" style="margin:8px 0"></div>
+    <div id="previewBody" style="max-height:70vh;overflow:auto"></div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+let STATE = {job:{}, accepted:false, rules:{}};
+let pollTimer = null;
+let VIEWING = null;          // 正在查看的历史报告 {id, path, result}
+let NOTE_PATH = '';          // 批注对应的报告目录
+let NOTE_TIMER = null;
+let OFFLINE = false;         // 本地服务是否已断开
+
+function setOffline(on){
+  if(on === OFFLINE) return;
+  OFFLINE = on;
+  const b = $('#offlineBanner');
+  if(b) b.style.display = on ? 'block' : 'none';
+}
+async function checkServer(){
+  try{
+    const ctl = new AbortController();
+    const t = setTimeout(()=>ctl.abort(), 3000);
+    const r = await fetch('/api/state', {signal: ctl.signal, cache:'no-store'});
+    clearTimeout(t);
+    if(!r.ok) throw new Error('bad');
+    if(OFFLINE){ setOffline(false); toast('已重新连接本地服务'); refresh(); }
+  }catch(e){
+    setOffline(true);
+  }
+}
+setInterval(checkServer, 5000);
+
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none',4000); }
+async function api(path, body){
+  const opt = body===undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)};
+  const r = await fetch(path, opt); const j = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.error || ('请求失败（HTTP '+r.status+'）'));
+  return j;
+}
+function switchTab(name){
+  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active', b.dataset.tab===name));
+  ['new','rules','result','errors','about'].forEach(t=>$('#tab-'+t).style.display = t===name?'block':'none');
+  if(name==='rules' && typeof renderSwitchGroups==='function') renderSwitchGroups();
+}
+document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+
+function showDisclaimer(){ $('#disclaimer').style.display='flex'; }
+$('#agree').onchange = e => $('#acceptBtn').disabled = !e.target.checked;
+$('#acceptBtn').onclick = async ()=>{ await api('/api/accept',{}); $('#disclaimer').style.display='none'; toast('已确认，可以开始检查'); };
+$('#showDisclaimer').onclick = showDisclaimer;
+
+function lines(el, arr){
+  const txt = (arr||[]).join('\n');
+  if(el.textContent === txt) return;
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  el.textContent = txt;
+  if(atBottom) el.scrollTop = el.scrollHeight;
+}
+function fmtDuration(sec){
+  sec = Math.max(0, Math.round(sec));
+  if(sec < 60) return sec + ' 秒';
+  if(sec < 3600) return Math.floor(sec/60) + ' 分 ' + (sec%60) + ' 秒';
+  return Math.floor(sec/3600) + ' 小时 ' + Math.floor((sec%3600)/60) + ' 分';
+}
+
+async function refresh(){
+  try{
+    const s = await api('/api/state');
+    STATE = s;
+    if(s.version){
+      const v = 'V' + s.version;
+      const av = $('#appVersion'); if(av) av.textContent = v + ' · 盲审自查 · 数据不出本机';
+      const bv = $('#aboutVersion'); if(bv) bv.textContent = v;
+    }
+    if(!s.accepted) showDisclaimer();
+    renderJob();
+    renderReports(s.reports);
+    if($('#tab-rules').style.display==='none') renderRules(s.rules);
+  }catch(e){}
+}
+const MODE_NAMES = {folder:'资料文件夹', zip:'压缩包', file:'单个文档'};
+const STATE_NAMES = {starting:'准备中', running:'检查中', done:'已完成', error:'检查中断', cancelled:'已取消', idle:'空闲'};
+
+function renderJob(){
+  const j = STATE.job||{};
+  const running = ['starting','running'].includes(j.status);
+  $('#progressCard').style.display = (j.id? 'block':'none');
+  $('#jobState').textContent = STATE_NAMES[j.status]||j.status||'';
+  const p = j.progress||0;
+  $('#bar').style.width = p+'%';
+  $('#bar').classList.toggle('running', running);
+  $('#progressPct').textContent = p+'%';
+  let eta = '';
+  if(running && j.started_ts && p >= 3){
+    const elapsed = (Date.now()/1000) - j.started_ts;
+    const remain = Math.max(0, elapsed * (100-p) / Math.max(p,1));
+    eta = '预计剩余 ' + fmtDuration(remain);
+  }else if(j.status === 'done'){
+    eta = '已完成';
+  }else if(j.status === 'error' || j.status === 'cancelled'){
+    eta = '已中断';
+  }
+  $('#etaText').textContent = eta;
+  $('#gotoResult').style.display = (j.status === 'done' ? 'inline-block' : 'none');
+  $('#cancel').style.display = (running || j.status === 'starting') ? 'inline-block' : 'none';
+  $('#jobMeta').textContent = j.id ? `任务编号 ${j.id} · ${MODE_NAMES[j.mode]||j.mode||''} · 开始时间 ${j.started_at||''}` : '';
+  lines($('#logBox'), (j.log||[]).slice(-120));
+  lines($('#logFull'), (j.log||[]).slice(-600));
+  renderMessages(j);
+  if(VIEWING){ $('#reportPath').textContent = '历史报告：'+VIEWING.path; }
+  else if(j.report_dir){ $('#reportPath').textContent = '报告目录：'+j.report_dir; }
+  else { $('#reportPath').textContent = '尚无检查报告'; }
+  if(VIEWING) renderResults({id: VIEWING.id, result: VIEWING.result});
+  else if(j.result) renderResults(j);
+  else clearResults();
+  syncNoteTarget(VIEWING ? VIEWING.path : (j.report_dir||''));
+  if(!running && pollTimer){ clearInterval(pollTimer); pollTimer=null; }
+}
+
+const ADVICE = [
+  [/加密|密码/, '请提供无密码版本，或先在其他工具中解除密码保护。'],
+  [/损坏|不是有效|格式异常/, '请用原软件重新导出该文件后再次提交。'],
+  [/旧版|97-2003|WPS/, '请另存为 docx / pptx / xlsx，或导出为 PDF 后重新提交。'],
+  [/扫描件|未读取到文字|文本层/, '该文件缺少文本层，请人工查看，或提供可检索文字的版本。'],
+  [/占用|没有读取权限/, '请关闭正在打开该文件的程序，或检查文件权限后重试。'],
+  [/RAR|解压/, '建议改用 ZIP 格式重新压缩；RAR 需要系统解压组件支持。'],
+  [/模型|Ollama|11434/, '请确认本地模型服务已启动；若暂不使用语义判断，可在规则配置中关闭申报书表头检查。'],
+];
+function adviceFor(text){
+  for(const [re, tip] of ADVICE){ if(re.test(text||'')) return tip; }
+  return '请查看运行日志中的详细信息，或联系维护人员。';
+}
+function renderMessages(j){
+  const files = ((j.result||{}).files||[]).filter(f=>f.error);
+  const box = $('#fileErrs');
+  if(files.length){
+    box.innerHTML = files.map(f=>`<div style="margin:8px 0;padding:10px 12px;background:var(--row);border:1px solid var(--line);border-radius:8px">
+      <div><b>${escapeHtml(f.file.split('\\').pop())}</b> <span class="chip sev-未检查">未检查</span></div>
+      <div style="margin-top:4px">原因：${escapeHtml(f.error)}</div>
+      <div class="hint">建议：${escapeHtml(adviceFor(f.error))}</div>
+    </div>`).join('');
+  } else {
+    box.innerHTML = '<span class="muted">暂无。未能检查的文件会在此列出原因与处理建议。</span>';
+  }
+  const errs = j.errors||[];
+  $('#errList').innerHTML = errs.length ? errs.map(e=>`<div style="margin:6px 0">• ${escapeHtml(e)}</div>`).join('') : '<span class="muted">暂无</span>';
+}
+
+const SEV_LABEL = {'高':'建议修改','中':'建议复核','未发现':'未见异常'};
+function sevLabel(s){ return SEV_LABEL[s] || s || '—'; }
+
+let RESULT_FILES = [];
+let RESULT_SIG = '';
+let SORT_KEY = '';
+let SORT_DIR = 1;
+const SEV_RANK = {'高':0,'不通过':0,'中':1,'待人工':1,'未检查':2,'参考件':3,'未发现':4,'通过':5,'已复核':6};
+
+function sortValue(f, key){
+  if(key === 'seq') return Number(f.seq)||0;
+  if(key === 'pages') return Number(f.pages)||0;
+  if(key === 'severity') return SEV_RANK[f.severity] ?? 9;
+  if(key && key.startsWith('c')) return Number((f.counts||{})[key.slice(1)])||0;
+  return String(f[key]||'');
+}
+function fillProjectOptions(files){
+  const box = $('#fProj'); const cur = box.value;
+  const projects = [...new Set(files.map(f=>f.project||'').filter(Boolean))].sort();
+  box.innerHTML = '<option value="">全部项目</option>' +
+    projects.map(p=>`<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
+  box.value = projects.includes(cur) ? cur : '';
+}
+function renderSummary(sum, files){
+  const unchecked = files.filter(f=>f.error).length;
+  $('#summaryCard').style.display='block';
+  const s=[['文件',files.length],
+           ['<abbr class="term" title="校名全称、前名或简称命中数">校名</abbr>',sum['校名']||0],
+           ['学院',sum['学院']||0],['DOI',sum['DOI']||0],['导师',sum['指导老师']||0],
+           ['职称',sum['职称']||0],['人脸',sum['人脸']||0],
+           ['<abbr class="term" title="从本项目申报书提取的申报者、成员、指导老师姓名在该项目其它材料中的命中数，以及开启“按姓氏猜人名”时的疑似人名数；仅作辅助发现，不计入高风险统计。">人名</abbr>',sum['人名']||0],
+           ['<abbr class="term" title="文件属性中的作者、单位等字段命中数，需人工确认是否为历史残留。">元数据</abbr>',sum['元数据']||0],
+           ['申报书通过',sum['申报书通过']||0]];
+  if(unchecked) s.push(['未检查',unchecked]);
+  if(sum['参考件文件']) s.push(['<abbr class="term" title="目录或文件名明确标注为非遮掩版的副本，作为参考件单独列出，其命中不计入上方风险统计。">参考件</abbr>',`${sum['参考件文件']} 个 / ${sum['参考件命中']} 处命中`]);
+  $('#summaryRow').innerHTML = s.map(([k,v])=>`<div class="chip">${k} <b style="margin-left:6px">${v}</b></div>`).join('');
+}
+function renderResults(j){
+  const r=j.result||{}; const files=r.files||[];
+  // 数据没变就不重绘，避免每次后台刷新把已打开的详情面板和滚动位置清掉
+  const sig = (j.id||'') + '|' + files.length + '|' + (r.summary ? JSON.stringify(r.summary) : '');
+  if(sig === RESULT_SIG) return;
+  RESULT_SIG = sig;
+  RESULT_FILES = files;
+  renderSummary(r.summary||{}, files);
+  fillProjectOptions(files);
+  $('#detailModal').style.display='none';
+  renderResultRows();
+}
+function renderResultRows(){
+  const sev=$('#fSev').value, proj=$('#fProj').value, scope=$('#fScope').value;
+  const kw=($('#fText').value||'').trim().toLowerCase();
+  const sevOf = f => f.reviewed ? '已复核' : f.severity;
+  let list = RESULT_FILES.filter(f=>{
+    if(sev && sevOf(f)!==sev) return false;
+    if(proj && (f.project||'')!==proj) return false;
+    if(scope && (f.scope||'')!==scope) return false;
+    if(kw && !(f.file||'').toLowerCase().includes(kw)) return false;
+    return true;
+  });
+  if(SORT_KEY){
+    list = list.slice().sort((a,b)=>{
+      const va=sortValue(a,SORT_KEY), vb=sortValue(b,SORT_KEY);
+      if(va<vb) return -SORT_DIR;
+      if(va>vb) return SORT_DIR;
+      return 0;
+    });
+  }
+  const tb=$('#resultTable tbody'); tb.innerHTML='';
+  list.forEach(f=>{
+    const c=f.counts||{};
+    const tr=document.createElement('tr'); tr.className='click';
+    const errLine = f.error
+      ? `<div class="hint" style="color:var(--warn)">${escapeHtml(String(f.error).slice(0, 60))}${String(f.error).length > 60 ? '…' : ''}</div>`
+      : '';
+    const declLine = (f.kind === '申报书' && f.verdict === '待人工')
+      ? `<div class="hint" style="color:var(--warn)">${escapeHtml(String(f.detail || '表头需人工核对').slice(0, 60))}</div>`
+      : '';
+    const noteLine = (f.reviewed && f.review_note)
+      ? `<div class="reviewNote" title="${escapeHtml(f.review_note)}">复核备注：${escapeHtml(String(f.review_note).slice(0, 60))}</div>`
+      : '';
+    const chipCls = f.reviewed ? 'sev-已复核' : 'sev-'+escapeHtml(f.severity);
+    const chipText = f.reviewed ? '人工已复核' : escapeHtml(sevLabel(f.severity));
+    tr.innerHTML = `<td data-label="序号">${f.seq||''}</td><td data-label="文件" title="${escapeHtml(f.file)}">${escapeHtml((f.file||'').split('\\').pop())}${errLine}${declLine}${noteLine}</td>
+      <td data-label="类型">${escapeHtml(f.kind)}</td><td data-label="遮掩版本">${escapeHtml(f.scope||'—')}</td><td data-label="页数">${f.pages}</td>
+      <td data-label="校名">${c['校名']||0}</td><td data-label="学院">${c['学院']||0}</td><td data-label="DOI">${c['DOI']||0}</td>
+      <td data-label="导师">${c['指导老师']||0}</td><td data-label="职称">${c['职称']||0}</td><td data-label="人脸">${c['人脸']||0}</td>
+      <td data-label="元数据">${c['元数据']||0}</td>
+      <td data-label="处理建议"><span class="chip ${chipCls}" data-review="${escapeHtml(f.file)}" title="点击切换“人工已复核”" style="cursor:pointer">${chipText}</span><span data-rnote="${escapeHtml(f.file)}" title="写复核备注" style="margin-left:6px;cursor:pointer;font-size:12px;color:var(--accent)">备注</span></td>`;
+    tr.onclick=()=>showDetail(f);
+    tb.appendChild(tr);
+  });
+  tb.querySelectorAll('[data-review]').forEach(el=>{
+    el.onclick = e=>{ e.stopPropagation(); toggleReview(el.getAttribute('data-review')); };
+  });
+  tb.querySelectorAll('[data-rnote]').forEach(el=>{
+    el.onclick = e=>{ e.stopPropagation(); editReviewNote(el.getAttribute('data-rnote')); };
+  });
+  $('#fCount').textContent = `显示 ${list.length} / 共 ${RESULT_FILES.length}`;
+}
+function fileByKey(k){ return RESULT_FILES.find(x=>x.file===k); }
+async function toggleReview(key){
+  const f=fileByKey(key); if(!f) return;
+  const path=currentReportPath();
+  if(!path) return toast('请先完成检查或打开一份历史报告');
+  const status=!f.reviewed;
+  try{
+    const r=await api('/api/review',{path, file:f.file, seq:f.seq, status,
+                                    note: f.review_note||''});
+    f.reviewed=status;
+    if(!status) f.review_note='';
+    renderResultRows();
+    if(DETAIL_FILE && DETAIL_FILE.file===f.file){ DETAIL_FILE=f; showDetail(f); }
+    toast((status?'已标记为人工已复核':'已取消人工复核') + (r.excel?('；'+r.excel):''));
+  }catch(e){ toast(e.message); }
+}
+async function editReviewNote(key){
+  const f=fileByKey(key); if(!f) return;
+  const path=currentReportPath();
+  if(!path) return toast('请先完成检查或打开一份历史报告');
+  const note=prompt('复核备注（会写进结果文件和 Excel）：', f.review_note||'');
+  if(note===null) return;
+  const text=note.trim();
+  const status=f.reviewed || !!text;
+  try{
+    const r=await api('/api/review',{path, file:f.file, seq:f.seq, status, note:text});
+    f.reviewed=status; f.review_note=text;
+    renderResultRows();
+    if(DETAIL_FILE && DETAIL_FILE.file===f.file){ DETAIL_FILE=f; showDetail(f); }
+    toast('复核备注已保存' + (r.excel?('；'+r.excel):''));
+  }catch(e){ toast(e.message); }
+}
+$('#fSev').onchange = renderResultRows;
+$('#fProj').onchange = renderResultRows;
+$('#fScope').onchange = renderResultRows;
+$('#fText').oninput = renderResultRows;
+$('#fReset').onclick = ()=>{
+  $('#fSev').value=''; $('#fProj').value=''; $('#fScope').value=''; $('#fText').value='';
+  SORT_KEY=''; SORT_DIR=1; renderResultRows();
+};
+$('#resultTable thead').onclick = e=>{
+  const th = e.target.closest('th.sortable');
+  if(!th) return;
+  const key = th.dataset.sort;
+  if(SORT_KEY === key){ SORT_DIR = -SORT_DIR; } else { SORT_KEY = key; SORT_DIR = 1; }
+  renderResultRows();
+};
+function clearResults(){
+  RESULT_FILES = [];
+  RESULT_SIG = '';
+  $('#summaryCard').style.display='none';
+  const tb=$('#resultTable tbody');
+  if(tb.children.length) tb.innerHTML='';
+  $('#detailModal').style.display='none';
+  $('#fCount').textContent = '';
+}
+let PREVIEW_FILE = null;
+function pageLabel(f, n){
+  if(/\.xlsx$/i.test(f.file||'')) return `第 ${n} 个工作表`;
+  if(/\.pptx$/i.test(f.file||'')) return `第 ${n} 页幻灯片`;
+  if(/\.docx$/i.test(f.file||'')) return '查看命中文字';
+  return `第 ${n} 页`;
+}
+function highlightTerms(text, terms){
+  let out = escapeHtml(text||'');
+  const list = [...new Set((terms||[]).filter(Boolean))].sort((a,b)=>b.length-a.length);
+  list.forEach(t=>{
+    const esc = escapeHtml(t);
+    if(esc) out = out.split(esc).join('<mark>'+esc+'</mark>');
+  });
+  return out;
+}
+async function showPreview(f, page){
+  PREVIEW_FILE = f;
+  const modal = $('#previewModal');
+  const title = $('#previewTitle'), hint = $('#previewHint'), body = $('#previewBody');
+  modal.style.display = 'flex';
+  hint.textContent = '';
+  title.textContent = `${(f.file||'').split('\\').pop()} · ${pageLabel(f, page)}`;
+  body.innerHTML = '<div class="hint">正在生成定位预览…</div>';
+  const terms = [...new Set((f.hits||[]).filter(h=>Number(h.page)===Number(page))
+    .map(h=>h.term).filter(Boolean))];
+  try{
+    const r = await api('/api/preview', {path: f.abs, page: page, terms: terms});
+    if(r.image){
+      body.innerHTML = `<img src="${r.image}" alt="文件预览">` +
+        (r.text ? `<details><summary>查看该页文字（黄色为命中位置）</summary>
+          <pre class="previewText">${highlightTerms(r.text, terms)}</pre></details>` : '');
+    } else if(r.text){
+      body.innerHTML = `<pre class="previewText">${highlightTerms(r.text, terms)}</pre>`;
+    } else if(r.error){
+      body.innerHTML = `<div class="hint">${escapeHtml(r.error)}</div>` +
+        (f.abs ? '<div class="row" style="margin-top:10px"><button class="ghost" id="previewOpen2">打开原文件</button></div>' : '');
+      const b = $('#previewOpen2');
+      if(b) b.onclick = ()=>api('/api/open-file',{path:f.abs,page:page})
+        .then(()=>toast('已用默认程序打开')).catch(e=>toast(e.message));
+    } else {
+      body.innerHTML = '<div class="hint">没有可显示的预览内容。</div>';
+    }
+    hint.textContent = r.note || '';
+  }catch(e){
+    body.innerHTML = `<div class="hint">${escapeHtml(e.message)}</div>`;
+  }
+}
+$('#previewClose').onclick = ()=>{ $('#previewModal').style.display='none'; };
+$('#previewModal').addEventListener('click', e=>{
+  if(e.target.id === 'previewModal') $('#previewModal').style.display='none';
+});
+$('#previewOpen').onclick = ()=>{
+  if(!PREVIEW_FILE || !PREVIEW_FILE.abs){ toast('原始文件已清理，请改用“打开报告目录”'); return; }
+  api('/api/open-file',{path: PREVIEW_FILE.abs})
+    .then(()=>toast('已用默认程序打开'))
+    .catch(e=>toast(e.message));
+};
+let DETAIL_FILE = null;
+function hitCard(f, h){
+  const page = Number(h.page) || 0;
+  const link = (page > 0 && f.abs)
+    ? `<span class="hint">${pageLabel(f, page)}：<a href="#" data-page="${page}">定位预览</a></span>` : '';
+  const excluded = h.verified === false;
+  const chip = excluded
+    ? '<span class="chip sev-未检查">已复核排除</span>'
+    : `<span class="chip ${h.level ? 'sev-' + escapeHtml(h.level) : 'sev-未检查'}">${escapeHtml(h.cat || '命中')}</span>`;
+  return `<div class="hit">
+    <div class="hitHead">${chip}
+      <span class="hitTerm">${escapeHtml(h.term || '—')}</span>
+      ${link}
+    </div>
+    ${h.snip ? `<div class="hitSnip">片段：${escapeHtml(h.snip)}</div>` : ''}
+  </div>`;
+}
+function showDetail(f){
+  DETAIL_FILE = f;
+  const d = $('#detailBody');
+  $('#detailModal').style.display = 'flex';
+  $('#detailTitle').textContent = (f.file || '').split('\\').pop();
+  const extra = f.error
+    ? `<b>未检查原因</b><span>${escapeHtml(f.error)}</span><b>建议</b><span>${escapeHtml(adviceFor(f.error))}</span>`
+    : `<b>检查说明</b><span>${escapeHtml(f.detail||f.note||'—')}</span>`;
+  const absHint = (!f.error && !f.abs)
+    ? `<b>原文件</b><span>${(f.hits||[]).length
+        ? '该报告创建时未保留原文件，只能查看命中文段，无法定位预览。'
+        : '该文件没有命中，报告未保留原文件副本。'}</span>` : '';
+  const byMap = {'llm':'本地模型', 'rule':'规则判断'};
+  const byText = f.decl_by ? (byMap[f.decl_by] || f.decl_by) : '—';
+  const all = (f.hits || []);
+  const PERSON_CATS = ['项目内人名','指导老师姓名','疑似人名'];
+  const persons = all.filter(h=>PERSON_CATS.includes(h.cat));
+  const hits = all.filter(h=>!PERSON_CATS.includes(h.cat));
+  const personHtml = persons.length ? `
+    <h4 style="margin:14px 0 4px;font-size:14px">人名核查（${persons.length} 处）</h4>
+    <div class="hint" style="margin-bottom:8px">“项目内人名/指导老师姓名”取自本项目申报书表头，在该项目其它材料中找到同一姓名；“疑似人名”为按姓氏猜测，需人工确认。</div>
+    <div class="hitList">${persons.slice(0,60).map(p=>`<div class="hit">
+      <div class="hitHead">
+        <span class="chip ${p.level ? 'sev-'+escapeHtml(p.level) : 'sev-未检查'}">${escapeHtml(p.cat||'疑似人名')}</span>
+        <span class="hitTerm">${escapeHtml(p.term||'—')}</span>
+        ${p.teacher_hint ? '<span class="chip sev-中">疑为教师</span>' : ''}
+        ${Number(p.page) > 0 && f.abs ? `<span class="hint"><a href="#" data-page="${p.page}">定位预览</a></span>` : ''}
+      </div>
+      <div class="hitSnip">上下文：${escapeHtml(p.snip||'—')}</div>
+    </div>`).join('')}</div>` : '';
+  const hitHtml = hits.length
+    ? `<div class="hitList">${hits.slice(0,100).map(h=>hitCard(f,h)).join('')}</div>` +
+      (hits.length > 100 ? '<div class="hint">仅显示前 100 处，完整内容见报告。</div>' : '')
+    : '<span class="muted">未命中检查项</span>';
+  d.innerHTML = `<div class="kv">
+      <b>序号</b><span>${f.seq||'—'}</span>
+      <b>项目</b><span>${escapeHtml(f.project)}</span>
+      <b>类型</b><span>${escapeHtml(f.kind)}</span>
+      <b>遮掩版本</b><span>${escapeHtml(f.scope||'—')}</span>
+      <b>页数</b><span>${f.pages}</span>
+      <b>处理建议</b><span><span class="chip sev-${escapeHtml(f.severity)}">${escapeHtml(sevLabel(f.severity))}</span></span>
+      <b>人工复核</b><span>${f.reviewed
+          ? '<span class="chip sev-已复核">人工已复核</span>'
+          : '<span class="chip sev-未检查">未复核</span>'}
+        <a href="#" id="detailReviewLink" style="margin-left:8px">${f.reviewed?'取消复核':'标记已复核'}</a>
+        <a href="#" id="detailNoteLink" style="margin-left:8px">写备注</a>
+        ${f.review_note ? `<div class="reviewNote">备注：${escapeHtml(f.review_note)}</div>` : ''}</span>
+      <b>表头判定方式</b><span>${escapeHtml(byText)}</span>
+      ${extra}
+      ${absHint}
+    </div>
+    ${personHtml}
+    <h4 style="margin:14px 0 4px;font-size:14px">命中详情（${hits.length} 处）</h4>
+    <div class="hint" style="margin-bottom:8px">向下翻看全部命中内容；点击“定位预览”可在页面内查看原文件对应位置。</div>
+    ${hitHtml}`;
+  d.querySelectorAll('a[data-page]').forEach(a=>{
+    a.onclick = ev=>{
+      ev.preventDefault();
+      if(!f.abs){ toast('原始文件已清理，请改用“打开报告目录”'); return; }
+      showPreview(f, Number(a.dataset.page));
+    };
+  });
+  const rlink = d.querySelector('#detailReviewLink');
+  if(rlink) rlink.onclick = ev=>{ ev.preventDefault(); toggleReview(f.file); };
+  const nlink = d.querySelector('#detailNoteLink');
+  if(nlink) nlink.onclick = ev=>{ ev.preventDefault(); editReviewNote(f.file); };
+}
+$('#detailClose').onclick = ()=>{ $('#detailModal').style.display='none'; };
+$('#detailModal').addEventListener('click', e=>{
+  if(e.target.id === 'detailModal') $('#detailModal').style.display='none';
+});
+$('#detailOpen').onclick = ()=>{
+  if(!DETAIL_FILE || !DETAIL_FILE.abs){ toast('原始文件已清理，请改用“打开报告目录”'); return; }
+  api('/api/open-file',{path: DETAIL_FILE.abs}).then(()=>toast('已用默认程序打开')).catch(e=>toast(e.message));
+};
+$('#detailOpenAs').onclick = ()=>{
+  if(!DETAIL_FILE || !DETAIL_FILE.abs){ toast('原始文件已清理，请改用“打开报告目录”'); return; }
+  api('/api/open-with',{path: DETAIL_FILE.abs})
+    .then(()=>toast('已打开“打开方式”窗口，可选择 WPS / Word / 浏览器等'))
+    .catch(e=>toast(e.message));
+};
+function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+function currentReportPath(){
+  return VIEWING ? VIEWING.path : ((STATE.job||{}).report_dir || '');
+}
+function syncNoteTarget(path){
+  const label = $('#noteTarget');
+  if(!label) return;
+  if(!path){
+    label.textContent = '当前没有可批注的报告';
+    if(NOTE_PATH){ NOTE_PATH=''; const ta=$('#reportNote'); if(ta) ta.value=''; }
+    return;
+  }
+  label.textContent = '当前报告：' + (path.split(/[\\/]/).pop() || path) + '（批注保存在该报告目录）';
+  if(path !== NOTE_PATH) loadNote(path);
+}
+async function loadNote(path){
+  NOTE_PATH = path;
+  const ta = $('#reportNote');
+  if(!ta) return;
+  ta.value = '';
+  $('#noteState').textContent = '仅保存在本机，自动保存';
+  try{
+    const r = await api('/api/note?path='+encodeURIComponent(path));
+    if(NOTE_PATH === path) ta.value = r.note || '';
+  }catch(e){
+    $('#noteState').textContent = '批注读取失败：'+e.message;
+  }
+}
+$('#reportNote').oninput = ()=>{
+  if(!NOTE_PATH){ toast('请先完成一次检查或打开一份历史报告'); return; }
+  $('#noteState').textContent = '正在保存…';
+  clearTimeout(NOTE_TIMER);
+  const path = NOTE_PATH;
+  NOTE_TIMER = setTimeout(async ()=>{
+    try{
+      const r = await api('/api/note', {path, note: $('#reportNote').value});
+      if(NOTE_PATH === path) $('#noteState').textContent = '已保存 ' + (r.time || '');
+    }catch(e){
+      $('#noteState').textContent = '保存失败：'+e.message;
+    }
+  }, 700);
+};
+async function openHistoryReport(id, path){
+  try{
+    const r = await api('/api/report', {path});
+    VIEWING = {id: r.id || id, path: r.path || path, result: r.result};
+    switchTab('result');
+    renderJob();
+    window.scrollTo({top:0, behavior:'smooth'});
+  }catch(e){ toast(e.message); }
+}
+
+let REPORT_SIG = '';
+function renderReports(list){
+  list = list || [];
+  const sig = list.map(r=>r.id + ':' + (r.files||0) + ':' + (r.has_note?1:0) + ':' +
+    (r.overview ? [r.overview['建议修改'], r.overview['建议复核'], r.overview['未检查']].join('.') : '')).join(',');
+  if(sig === REPORT_SIG) return;
+  REPORT_SIG = sig;
+  const box = $('#reportList');
+  if(!list.length){ box.innerHTML = '<span class="muted">暂无报告</span>'; return; }
+  box.innerHTML = list.map(r=>{
+    const ov = r.overview || {};
+    const chips = (ov['建议修改'] || ov['建议复核'] || ov['未检查'])
+      ? `<div class="row" style="gap:6px;margin-top:4px">
+          <span class="chip sev-高">建议修改 ${ov['建议修改']||0}</span>
+          <span class="chip sev-中">建议复核 ${ov['建议复核']||0}</span>
+          <span class="chip sev-未检查">未检查 ${ov['未检查']||0}</span>
+        </div>` : '';
+    return `<div class="row" style="justify-content:space-between;padding:8px 10px;background:var(--row);border:1px solid var(--line);border-radius:8px;margin-bottom:6px">
+      <label style="display:flex;gap:10px;align-items:center;margin:0">
+        <input type="checkbox" class="rp" data-path="${escapeHtml(r.path)}" style="width:auto">
+        <span>${escapeHtml(r.id)}
+          <div class="hint">${escapeHtml(r.mtime)} · ${MODE_NAMES[r.mode]||r.mode||'—'} · ${r.files||0} 个文件${r.has_note ? ' · 有批注' : ''}</div>
+          ${chips}
+        </span>
+      </label>
+      <span class="row">
+        <button data-view="${escapeHtml(r.path)}" data-id="${escapeHtml(r.id)}">查看结果</button>
+        <button class="ghost" data-open="${escapeHtml(r.path)}">打开目录</button>
+        <button class="danger" data-del="${escapeHtml(r.path)}">删除</button>
+      </span>
+    </div>`;
+  }).join('');
+  box.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>openHistoryReport(b.dataset.id, b.dataset.view));
+  box.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>api('/api/open-report',{path:b.dataset.open}).catch(e=>toast(e.message)));
+  box.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>delReports([b.dataset.del]));
+}
+async function delReports(paths){
+  if(!paths || !paths.length) return toast('请先勾选要删除的报告');
+  if(!confirm(`确定删除 ${paths.length} 个报告目录？原始资料不受影响。`)) return;
+  try{
+    const r = await api('/api/delete-reports', {paths});
+    toast('已删除 '+r.removed+' 个报告');
+    if(VIEWING && paths.includes(VIEWING.path)){ VIEWING = null; NOTE_PATH = ''; }
+    REPORT_SIG = '';
+    await refresh();
+  }catch(e){ toast(e.message); }
+}
+$('#refreshReports').onclick=async ()=>{ REPORT_SIG=''; await refresh(); toast('报告列表已刷新'); };
+$('#deleteSelected').onclick=()=>delReports([...document.querySelectorAll('#reportList .rp:checked')].map(i=>i.dataset.path));
+$('#deleteAllReports').onclick=()=>delReports((STATE.reports||[]).map(r=>r.path));
+
+function startPolling(){ if(pollTimer) return; pollTimer=setInterval(refresh, 1000); }
+
+$('#pickZip').onclick=()=>$('#fileZip').click();
+$('#pickDoc').onclick=()=>$('#fileDoc').click();
+$('#fileZip').onchange=e=>uploadAndRun(e.target.files[0],'zip');
+$('#fileDoc').onchange=e=>uploadAndRun(e.target.files[0],'file');
+
+function fmtSize(n){
+  if(!n) return '0 B';
+  const u=['B','KB','MB','GB']; let i=0;
+  while(n>=1024 && i<u.length-1){ n/=1024; i++; }
+  return (i? n.toFixed(1) : n) + ' ' + u[i];
+}
+function setUpload(ratio, text){
+  const pct = Math.max(0, Math.min(1, ratio||0));
+  $('#uploadBar').style.width = (pct*100).toFixed(0)+'%';
+  $('#uploadText').textContent = text || '';
+}
+function uploadWithProgress(file, onRatio){
+  return new Promise((resolve, reject)=>{
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/upload?name='+encodeURIComponent(file.name));
+    xhr.upload.onprogress = e=>{
+      if(e.lengthComputable && e.total) onRatio(e.loaded/e.total, e.loaded, e.total);
+    };
+    xhr.onload = ()=>{
+      let j={};
+      try{ j = JSON.parse(xhr.responseText||'{}'); }catch(_){}
+      if(xhr.status >= 400) reject(new Error(j.error || ('上传失败（HTTP '+xhr.status+'）')));
+      else resolve(j);
+    };
+    xhr.onerror = ()=>{
+      setOffline(true);
+      reject(new Error('上传失败：与本地服务断开。请确认黑色命令行窗口仍在运行；若重新启动过工具，请使用新打开的网页。'));
+    };
+    xhr.ontimeout = ()=>reject(new Error('上传超时，请重试'));
+    xhr.send(file);
+  });
+}
+async function uploadAndRun(file, mode){
+  if(!file) return;
+  if(!STATE.accepted){ showDisclaimer(); return; }
+  $('#uploadBox').style.display='block';
+  setUpload(0, '正在写入本机临时目录… 0%');
+  try{
+    const j = await uploadWithProgress(file, (r, loaded, total)=>{
+      setUpload(r, `正在写入本机临时目录… ${Math.round(r*100)}%（${fmtSize(loaded)} / ${fmtSize(total)}）`);
+    });
+    setUpload(1, '上传完成，正在启动检查…');
+    await api('/api/run', {mode, path: j.path});
+    VIEWING = null; NOTE_PATH = '';
+    switchTab('new'); startPolling(); toast('已开始检查');
+    setTimeout(()=>{ $('#uploadBox').style.display='none'; }, 1200);
+  }catch(e){
+    $('#uploadBox').style.display='none';
+    toast(e.message);
+  }
+}
+$('#runFolder').onclick=async ()=>{
+  const p=$('#folderPath').value.trim();
+  if(!p) return toast('请先填写资料文件夹路径');
+  if(!STATE.accepted){ showDisclaimer(); return; }
+  try{ await api('/api/run',{mode:'folder',path:p}); VIEWING = null; NOTE_PATH = ''; startPolling(); toast('已开始检查'); }
+  catch(e){ toast(e.message); }
+};
+function checkPathLen(){
+  const v = $('#folderPath').value.trim();
+  $('#pathWarn').style.display = (v.length >= 200 && v.includes('\\')) ? 'block' : 'none';
+}
+$('#folderPath').addEventListener('input', checkPathLen);
+
+$('#exportLog').onclick = ()=>{
+  const j = STATE.job||{};
+  const log = j.log||[];
+  if(!log.length) return toast('暂无日志');
+  const blob = new Blob([log.join('\n')], {type:'text/plain;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `遮掩检查日志_${j.id||'current'}.txt`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 3000);
+  toast('日志已导出');
+};
+
+/* 术语注释：点击弹出说明，避免只靠鼠标悬停 */
+const TERM_POP = $('#termPop');
+document.addEventListener('click', e=>{
+  const el = e.target.closest ? e.target.closest('abbr.term') : null;
+  if(!el){ TERM_POP.style.display='none'; return; }
+  const text = el.getAttribute('title') || '';
+  if(!text){ TERM_POP.style.display='none'; return; }
+  TERM_POP.textContent = text;
+  TERM_POP.style.display = 'block';
+  const r = el.getBoundingClientRect();
+  const w = Math.min(380, window.innerWidth - 24);
+  TERM_POP.style.maxWidth = w + 'px';
+  TERM_POP.style.left = Math.min(Math.max(8, r.left), window.innerWidth - w - 12) + 'px';
+  const h = TERM_POP.offsetHeight;
+  let top = r.bottom + 8;
+  if(top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 8);
+  TERM_POP.style.top = top + 'px';
+  e.preventDefault();
+});
+document.addEventListener('keydown', e=>{ if(e.key === 'Escape') TERM_POP.style.display='none'; });
+window.addEventListener('scroll', ()=>{ TERM_POP.style.display='none'; }, true);
+$('#drop').addEventListener('dragover', e=>{e.preventDefault(); $('#drop').classList.add('hot');});
+$('#drop').addEventListener('dragleave', ()=>$('#drop').classList.remove('hot'));
+$('#drop').addEventListener('drop', e=>{
+  e.preventDefault(); $('#drop').classList.remove('hot');
+  // 浏览器拿不到文件夹的完整路径，拖文件夹会得到一个空文件或 0 字节项
+  let isDir = false;
+  try{
+    for(const it of (e.dataTransfer.items||[])){
+      const ent = it.webkitGetAsEntry && it.webkitGetAsEntry();
+      if(ent && ent.isDirectory){ isDir = true; break; }
+    }
+  }catch(_){}
+  const f=e.dataTransfer.files[0];
+  if(isDir || !f || (f.size === 0 && !/\.[a-z0-9]{2,5}$/i.test(f.name||''))){
+    toast('拖入的是文件夹，浏览器无法直接读取。请压缩成 ZIP 后拖入，或把文件夹路径填到下方“指定已解压的资料文件夹”。');
+    const inp = $('#folderPath');
+    if(inp){ inp.focus(); inp.scrollIntoView({behavior:'smooth', block:'center'}); }
+    return;
+  }
+  const n=f.name.toLowerCase();
+  if(n.endsWith('.zip')||n.endsWith('.7z')||n.endsWith('.rar')) uploadAndRun(f,'zip');
+  else if(n.endsWith('.pdf')||n.endsWith('.docx')||n.endsWith('.pptx')||n.endsWith('.xlsx')) uploadAndRun(f,'file');
+  else toast('暂不支持该格式。压缩包请用 ZIP / 7Z / RAR，文档请用 PDF / DOCX / PPTX / XLSX。');
+});
+$('#cancel').onclick=()=>api('/api/cancel',{}).catch(e=>toast(e.message));
+$('#gotoResult').onclick=()=>{ switchTab('result'); window.scrollTo({top:0, behavior:'smooth'}); };
+$('#openReport').onclick=()=>{
+  const p = currentReportPath();
+  if(!p) return toast('当前没有报告');
+  api('/api/open-report',{path:p}).then(()=>toast('已打开报告目录')).catch(e=>toast(e.message));
+};
+$('#deleteReport').onclick=async ()=>{
+  const p = currentReportPath();
+  if(!p) return toast('当前没有可删除的报告');
+  const viewed = !!VIEWING;
+  if(!confirm(viewed ? '确定删除这份历史报告？原始资料不会被删除。' : '确定删除本次检查报告？原始资料不会被删除。')) return;
+  try{
+    await api('/api/delete-report',{path:p});
+    if(viewed){ VIEWING = null; NOTE_PATH = ''; }
+    REPORT_SIG=''; clearResults();
+    $('#reportPath').textContent='尚无检查报告';
+    await refresh();
+    toast('报告已删除');
+  }catch(e){ toast(e.message); }
+};
+
+/* 规则 */
+const TOGGLES=[
+  ['declaration','申报书表头检查','核对申报者是否为 1 人且与负责人一致',false],
+  ['text','文本敏感词检查','校名、前名、简称、学院名称与导师姓名',false],
+  ['person_project','项目内人名核查','从本项目申报书提取申报者、成员、指导老师姓名，再在该项目其它材料中查找',false,
+    '先读取每个项目申报书的表头（申报者、负责人、成员、指导老师），再只在该项目自己的调研报告、PPT、佐证材料中查找这些姓名。'
+    + '姓名来源明确，不靠猜测；默认按“提示”展示，可在“完整检查项”里调整级别。'],
+  ['person_names','按姓氏猜人名','按常见姓氏与上下文猜测正文人名（误报较多，默认关闭）',false,
+    '不依赖申报书，按常见姓氏和“负责人、成员、老师、教授”等上下文线索找出疑似人名，并显示所在页与前后文。'
+    + '误报较多，建议只在需要辅助发现时打开；命中按“提示”展示，不计入高、中风险。'],
+  ['doi','DOI 检查','命中论文 DOI 视为需要修改',false],
+  ['titles','职称词检查','教授、副教授、讲师等职称',false,
+    '单独出现“教授”“讲师”等职称词通常不足以识别具体人员，多数情况下不必遮掩；关闭后不再统计职称命中。教师姓名与指导老师姓名仍会检查，“指导老师”称谓本身不算违规。'],
+  ['faces','人脸检测','清晰人脸视为未做模糊处理',false,
+    '逐页渲染图片并检测清晰人脸，页数多的 PDF 会明显变慢。只想快速核对校名、导师姓名时可先关闭。'],
+  ['scan_ocr','扫描件 OCR 复核','无文本层页面用 OCR 补查，较慢',false,
+    '扫描件只有图像、没有文本层，常规关键词检索无法发现内容。开启后对无文本页做本地 OCR 识别，再用同一套规则复检；识别结果可能存在误差，命中项需人工确认。'
+    + '这是最耗时的环节：单个文件最多识别 90 秒，超时会在备注里提示；扫描件多、电脑配置低时可以关闭它，先查文字层。'],
+  ['metadata_check','文档元数据检查','检查作者、单位等文件属性',false,
+    '读取 PDF 与 Office 文件属性中的作者、最后保存者、单位、标题等字段。若属性中出现校名、教师姓名或邮箱，即使正文已遮掩，也会被视为元数据泄露风险。'],
+  ['prior_ocr','上一轮问题复核','用 OCR 复读上一轮整改记录并比对',false],
+  ['other_university','其他高校名称','下一版本：识别并排除外校信息',true],
+  ['student_name','学生姓名','下一版本：按名单核对是否遮掩',true],
+  ['student_photo','学生照片','下一版本：单独识别人脸归属',true],
+  ['teacher_photo','指导教师照片','下一版本：单独识别人脸归属',true],
+];
+function renderRules(rules){
+  if(!rules) return;
+  const compact = document.body.classList.contains('compact');
+  const c = rules.checks||{};
+  const box=$('#toggles'); box.innerHTML='';
+  TOGGLES.forEach(([key,label,desc,p2,tip])=>{
+    if(compact && p2) return;
+    const on = key==='declaration'? (c.declaration!==false) : (c[key]!==false);
+    const el=document.createElement('label'); el.className='switch'; if(p2) el.style.opacity=.45;
+    const name = tip ? `<abbr class="term" title="${escapeHtml(tip)}">${label}</abbr>` : label;
+    el.innerHTML=`<span>${name}<div class="hint">${desc}</div></span>
+      <input type="checkbox" data-k="${key}" ${on?'checked':''} ${p2?'disabled':''}>`;
+    box.appendChild(el);
+  });
+  const hint = $('#checkHint');
+  if(hint) hint.textContent = compact
+    ? '精简模式只显示常用检查项，保存后于下一次检查生效。'
+    : '标注“下一版本”的项目当前不参与检查。所有开关在保存后于下一次检查生效。';
+  const ta=(id,arr)=>$(id).value=(arr||[]).join('\n');
+  ta('#school_full',rules.school_full); ta('#school_former',rules.school_former);
+  ta('#school_abbr',rules.school_abbr); ta('#college_terms',rules.college_terms);
+  ta('#extra_terms',rules.extra_terms); ta('#allowed_alone',rules.allowed_alone);
+  $('#face_conf').value=(rules.face||{}).confidence||0.8;
+  $('#face_sharp').value=rules.face_sharpness_threshold||45;
+  $('#llm_enabled').checked = !!(rules.llm||{}).enabled;
+  $('#llm_model').value=(rules.llm||{}).model||'';
+  $('#llm_url').value=(rules.llm||{}).ollama_url||'';
+  $('#data_root').value=(rules.paths||{}).data_root||'';
+  const pm = rules.pack_meta;
+  $('#packInfo').textContent = pm
+    ? `当前规则包：${pm.名称}${pm.适用年份?`（${pm.适用年份}）`:''} · 导入时间 ${pm.导入时间||'—'}`
+    : '当前未导入规则包，使用工具内置规则。';
+}
+$('#saveRules').onclick=async ()=>{
+  const cur = STATE.rules||{};
+  const arr=id=>$(id).value.split(/\n+/).map(s=>s.trim()).filter(Boolean);
+  cur.school_full=arr('#school_full'); cur.school_former=arr('#school_former');
+  cur.school_abbr=arr('#school_abbr'); cur.college_terms=arr('#college_terms');
+  cur.extra_terms=arr('#extra_terms'); cur.allowed_alone=arr('#allowed_alone');
+  cur.face=cur.face||{}; cur.face.confidence=parseFloat($('#face_conf').value)||0.8;
+  cur.face_sharpness_threshold=parseFloat($('#face_sharp').value)||45;
+  cur.llm=cur.llm||{}; cur.llm.enabled=$('#llm_enabled').checked;
+  cur.llm.model=$('#llm_model').value.trim();
+  cur.llm.ollama_url=$('#llm_url').value.trim();
+  cur.paths=cur.paths||{}; cur.paths.data_root=$('#data_root').value.trim();
+  cur.checks=cur.checks||{};
+  document.querySelectorAll('#toggles input[data-k]').forEach(i=>{ cur.checks[i.dataset.k]=i.checked; });
+  try{ await api('/api/rules',cur); STATE.rules=cur; toast('规则已保存，将在下一次检查生效'); }catch(e){ toast(e.message); }
+};
+
+$('#dlTemplate').onclick = async ()=>{
+  try{
+    const r = await fetch('/pack/template');
+    if(!r.ok) throw new Error('模板下载失败');
+    const t = await r.text();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([t], {type:'application/json'}));
+    a.download = '规则包模板.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast('模板已下载');
+  }catch(e){ toast(e.message); }
+};
+$('#copyPrompt').onclick = async ()=>{
+  try{
+    const r = await fetch('/pack/prompt');
+    if(!r.ok) throw new Error('提示句读取失败');
+    const t = await r.text();
+    if(navigator.clipboard && window.isSecureContext){
+      await navigator.clipboard.writeText(t);
+    }else{
+      const ta = document.createElement('textarea');
+      ta.value = t; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove();
+    }
+    toast('提示句已复制，可粘贴给其他 AI');
+  }catch(e){ toast(e.message); }
+};
+$('#importPack').onclick = ()=>$('#packFile').click();
+$('#packFile').onchange = async e=>{
+  const f = e.target.files[0];
+  if(!f) return;
+  try{
+    const text = await f.text();
+    let pack;
+    try{ pack = JSON.parse(text); }
+    catch(err){ throw new Error('文件不是合法 JSON，请让 AI 重新输出完整 JSON 后再试'); }
+    const r = await api('/api/pack', pack);
+    toast('规则包已导入：' + ((r.pack_meta||{}).名称 || ''));
+    REPORT_SIG = '';
+    await refresh();
+  }catch(err){ toast(err.message); }
+  finally { e.target.value = ''; }
+};
+
+$('#llmGuide').onclick = ()=>$('#guideFile').click();
+$('#guideFile').onchange = async e=>{
+  const f = e.target.files[0];
+  if(!f) return;
+  if(!STATE.accepted){ showDisclaimer(); return; }
+  const btn = $('#llmGuide');
+  btn.disabled = true; btn.textContent = '正在读取指南…';
+  try{
+    const up = await (await fetch('/api/upload?name='+encodeURIComponent(f.name), {method:'POST', body:f})).json();
+    if(!up.path) throw new Error(up.error || '指南上传失败');
+    const r = await api('/api/pack/llm', {path: up.path});
+    toast('规则包已生成并导入：' + ((r.pack_meta||{}).名称 || ''));
+    REPORT_SIG = '';
+    await refresh();
+    renderSwitchGroups();
+  }catch(err){ toast(err.message); }
+  finally{
+    btn.disabled = false; btn.textContent = '用本地模型读取指南';
+    e.target.value = '';
+  }
+};
+
+let SWITCH_LIST = null;
+async function loadSwitches(){
+  if(SWITCH_LIST) return SWITCH_LIST;
+  const r = await fetch('/pack/switches');
+  SWITCH_LIST = await r.json();
+  return SWITCH_LIST;
+}
+function controlFor(it, val){
+  if(it.状态 === '未实现') return '<span class="hint">尚未实现</span>';
+  if(it.类型 === '三态'){
+    const opts = ['违规','提示','忽略'].map(o=>`<option ${o===val?'selected':''}>${o}</option>`).join('');
+    return `<select data-swkey="${it.键}" data-swtype="三态" style="width:110px">${opts}</select>`;
+  }
+  if(it.类型 === '开关'){
+    const on = (val===true || val==='开' || val==='是');
+    return `<select data-swkey="${it.键}" data-swtype="开关" style="width:90px"><option ${on?'selected':''}>开</option><option ${!on?'selected':''}>关</option></select>`;
+  }
+  if(it.类型 === '数值'){
+    return `<input type="number" step="any" data-swkey="${it.键}" data-swtype="数值" value="${escapeHtml(val)}" style="width:100px">`;
+  }
+  if(it.类型 === '列表'){
+    const n = Array.isArray(val) ? val.length : 0;
+    return `<span class="hint">在下方词表维护（当前 ${n} 项）</span>`;
+  }
+  return `<input data-swkey="${it.键}" data-swtype="文本" value="${escapeHtml(val)}" style="width:160px">`;
+}
+async function renderSwitchGroups(){
+  const list = await loadSwitches();
+  const adv = $('#showAdvanced').checked;
+  const values = (STATE.rules||{}).switches || {};
+  const shown = list.filter(it => adv ? true : (!it.高级 && it.状态 !== '未实现'));
+  const groups = {};
+  shown.forEach(it => { (groups[it.分组] = groups[it.分组] || []).push(it); });
+  const order = ['总控','文件准入','文档结构','学校标识','学院标识','指导教师','学生信息','顾问与第三方','文本内容','图像视频','遮掩有效性','判定输出'];
+  const gs = order.filter(g=>groups[g]).map(g=>[g, groups[g]]);
+  $('#switchGroups').innerHTML = gs.map(([g, items])=>`
+    <details style="margin-bottom:8px;background:var(--row);border:1px solid var(--line);border-radius:8px;padding:8px 12px">
+      <summary style="cursor:pointer">${g} <span class="hint">（${items.length} 项，生效 ${items.filter(x=>x.状态==='生效').length}）</span></summary>
+      <div style="margin-top:8px">
+        ${items.map(it=>`<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px dashed #232945">
+          <span style="max-width:68%"><b style="font-weight:500">${escapeHtml(it.名称)}</b>
+            <span class="chip sev-${it.状态==='生效'?'通过':(it.状态==='部分'?'待人工':'未检查')}" style="margin-left:6px">${it.状态}</span>
+            <div class="hint">${escapeHtml(it.说明)}</div></span>
+          <span>${controlFor(it, values[it.键])}</span>
+        </div>`).join('')}
+      </div>
+    </details>`).join('') || '<span class="muted">暂无可用开关</span>';
+  $('#switchSummary').textContent = `共 ${list.length} 项，当前显示 ${shown.length} 项`;
+}
+$('#showAdvanced').onchange = ()=>renderSwitchGroups();
+$('#saveSwitches').onclick = async ()=>{
+  const cur = STATE.rules || {}; cur.switches = cur.switches || {};
+  document.querySelectorAll('#switchGroups [data-swkey]').forEach(el=>{
+    const k = el.dataset.swkey, t = el.dataset.swtype;
+    if(t === '数值'){
+      const v = parseFloat(el.value);
+      cur.switches[k] = isNaN(v) ? el.value : v;
+    }else if(t === '开关'){
+      cur.switches[k] = el.value === '开';
+    }else{
+      cur.switches[k] = el.value;
+    }
+  });
+  try{
+    await api('/api/rules', cur);
+    STATE.rules = cur;
+    toast('开关已保存，下一次检查生效');
+  }catch(e){ toast(e.message); }
+};
+
+function setUIMode(mode){
+  const compact = mode === 'compact';
+  document.body.classList.toggle('compact', compact);
+  document.querySelectorAll('#modeSwitch button').forEach(b=>b.classList.toggle('active', b.dataset.mode === mode));
+  const navRules = document.querySelector('#nav button[data-tab="rules"]');
+  if(navRules) navRules.textContent = compact ? '设置' : '规则配置';
+  const navErr = document.querySelector('#nav button[data-tab="errors"]');
+  if(navErr) navErr.textContent = compact ? '问题' : '问题与日志';
+  const navAbout = document.querySelector('#nav button[data-tab="about"]');
+  if(navAbout) navAbout.textContent = compact ? '关于' : '关于与术语';
+  try{ localStorage.setItem('maskaudit.uiMode', mode); }catch(e){}
+  if(STATE.rules) renderRules(STATE.rules);
+  if(!compact && typeof renderSwitchGroups === 'function' && $('#tab-rules').style.display !== 'none'){
+    renderSwitchGroups();
+  }
+}
+document.querySelectorAll('#modeSwitch button').forEach(b=>b.onclick=()=>setUIMode(b.dataset.mode));
+let savedMode = 'compact';
+try{ savedMode = localStorage.getItem('maskaudit.uiMode') || 'compact'; }catch(e){}
+setUIMode(savedMode);
+
+function setTheme(theme){
+  const light = theme === 'light';
+  document.body.classList.toggle('light', light);
+  document.querySelectorAll('#themeSwitch button').forEach(b=>b.classList.toggle('active', b.dataset.theme === theme));
+  try{ localStorage.setItem('maskaudit.theme', theme); }catch(e){}
+}
+document.querySelectorAll('#themeSwitch button').forEach(b=>b.onclick=()=>setTheme(b.dataset.theme));
+let savedTheme = 'dark';
+try{ savedTheme = localStorage.getItem('maskaudit.theme') || 'dark'; }catch(e){}
+setTheme(savedTheme);
+
+refresh(); setInterval(refresh, 3000);
+</script>
+</body>
+</html>

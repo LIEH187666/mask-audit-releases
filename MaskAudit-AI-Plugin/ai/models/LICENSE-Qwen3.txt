@@ -1,0 +1,9 @@
+Qwen3-1.7B
+===========
+模型文件：Qwen3-1.7B-Q4_K_M.gguf
+来源：ModelScope 镜像仓库 unsloth/Qwen3-1.7B-GGUF
+许可：Apache License 2.0
+版权：Copyright (c) 2025 Qwen Team / Alibaba Cloud
+
+本插件仅在本机离线加载该模型，不联网、不上传任何材料。
+如需替换模型，可把其他 .gguf 文件放进 ai\models\，并删除原模型文件。

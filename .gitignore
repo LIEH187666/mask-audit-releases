@@ -1,14 +1,23 @@
-# ===== 发布产物：只作为 GitHub Release 资产，绝不进入 Git 历史 =====
+# ===== 运行时与依赖（体积大，按 Release 或本地构建提供）=====
+MaskAudit-Portable/runtime/
+MaskAudit-Portable/pylibs/
+MaskAudit-AI-Plugin/ai/llama/*
+!MaskAudit-AI-Plugin/ai/llama/LICENSE-*
+MaskAudit-AI-Plugin/ai/models/*.gguf
+
+# ===== 发布产物 =====
+packaging/dist/
 dist/
 *.zip
 *.7z
 *.rar
 
-# ===== 大文件 / 模型权重（如需公开请单独用 release 资产分发）=====
+# ===== 模型权重（仓库只保留小体积的 YuNet）=====
 *.gguf
 *.safetensors
 *.bin
 *.onnx
+!MaskAudit-Portable/models/yunet.onnx
 
 # ===== 隐私与密钥 =====
 .env
@@ -19,10 +28,23 @@ dist/
 secrets*
 credentials*
 config.local.*
+teachers.txt
+
+# ===== 运行数据与报告 =====
+MaskAudit-Portable/app/data/
+MaskAudit-Portable/app/reports/
+MaskAudit-Portable/app/uploads/
+MaskAudit-Portable/app/*.ai-backup
+MaskAudit-Portable/app/启动错误.txt
+diagnose_result.txt
+*.log
+logs/
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
 
 # ===== 本地杂项 =====
-logs/
-*.log
 .vs/
 .vscode/*
 !.vscode/extensions.json

@@ -1,130 +1,176 @@
 # 遮掩合规检查（MaskAudit）
 
-面向高校项目申报、评审材料的**本地离线合规自查工具**。用于在提交前批量检查申报材料是否存在未遮掩的学校标识、学院标识、指导教师与学生信息、第三方信息等，并按指南规则输出可复核的 Excel 报告。
+面向高校项目申报、评审材料的**本地离线合规自查工具**。在提交前批量检查申报材料是否存在未遮掩的学校标识、学院标识、指导教师与学生信息、第三方信息等，并按规则输出可复核的 Excel 报告。
 
-- 全程在本机处理，不联网、不上传材料，不需要注册账号。
-- 解压即用，不安装 Python、不需要管理员权限。
+- 全程在本机处理，不联网、不上传材料、不需要注册账号。
 - 支持 ZIP / 7Z / RAR（含嵌套压缩包）与 PDF / DOCX / PPTX / XLSX。
-- 内置 157 项检查开关，可按本校规则调整或导入规则包。
+- 支持规则匹配、OCR、人脸检测、文档元数据 / 批注 / 修订 / 隐藏内容检查。
+- 可选本地语义模型；不装模型也能只靠规则运行。
+- Windows 10 / 11 x64；便携包内置 Python，解压即用。
 
-本仓库为发布页，安装包以 Release 资产形式分发，下载固定链接长期有效。
-
----
-
-## 一、版本对比
-
-| | 基础版 · 遮眼检查 | AI 版 · 遮眼AI（增强插件） |
-| :--- | :--- | :--- |
-| 安装包 | `MaskAudit.zip`（约 168 MB） | `MaskAudit-AI.zip`（约 1.1 GB，含本地模型） |
-| 检查方式 | 规则匹配 + OCR + 元数据 / 人脸检测 | 在基础版之上增加本地小模型语义复核 |
-| 适用场景 | 批量检查申报材料，规则明确、追求速度 | 表头字段复杂、格式不规范，需要语义辅助判断 |
-| 硬件建议 | 4 GB 内存以上，普通办公电脑可用 | 建议 8 GB 内存以上；纯 CPU 运行，无需显卡 |
-| 依赖关系 | 独立运行 | **插件形式，需先安装基础版** |
-
-两个包均支持 Windows 10 / 11 64 位。
+本仓库同时包含**源码**与 **Release 安装包**。普通用户直接下载 Release；开发者可从源码运行或自行构建便携包。
 
 ---
 
-## 二、下载
+## 一、下载（普通用户）
 
-以下为固定链接，始终指向最新正式版；更新程序后链接不变，无需重新分发文件。
+固定下载链接，始终指向最新正式版：
 
-| 基础版 | AI 版 |
+| 基础版 | AI 版（增强插件） |
 | :--- | :--- |
-| **[MaskAudit.zip](https://github.com/LIEH187666/mask-audit-releases/releases/latest/download/MaskAudit.zip)**<br>约 168 MB | **[MaskAudit-AI.zip](https://github.com/LIEH187666/mask-audit-releases/releases/latest/download/MaskAudit-AI.zip)**<br>约 1.1 GB |
+| **[MaskAudit.zip](https://github.com/LIEH187666/mask-audit-releases/releases/latest/download/MaskAudit.zip)**<br>约 168 MB，独立运行 | **[MaskAudit-AI.zip](https://github.com/LIEH187666/mask-audit-releases/releases/latest/download/MaskAudit-AI.zip)**<br>约 1.1 GB，需先装基础版 |
 
-历史版本与发布说明：https://github.com/LIEH187666/mask-audit-releases/releases
+历史版本与发布说明：<https://github.com/LIEH187666/mask-audit-releases/releases>
 
-> 资产文件名固定为 `MaskAudit.zip` 与 `MaskAudit-AI.zip`。仓库端改名会使上述链接失效。
-
----
-
-## 三、安装与使用
-
-### 基础版
-
-1. 下载后**完整解压**整个 ZIP（右键 →「全部解压缩」），解压到路径较短的目录，例如 `D:\MaskAudit`。
-   不要在压缩包预览窗口里直接双击 `.cmd` 文件，否则会因缺少 `runtime`、`app` 目录而启动失败。
-2. 进入解压目录，二选一：
-   - 直接双击 `启动界面.cmd`（免安装，功能与安装版一致）；
-   - 双击 `一键安装.cmd`，复制到 `%LOCALAPPDATA%\Programs\MaskAudit` 并创建桌面 / 开始菜单快捷方式，之后可删除原 ZIP 与解压目录。安装时可输入自定义路径。
-3. 启动后浏览器自动打开本机页面（默认 `http://127.0.0.1:8765`），使用期间保持命令行窗口开启。
-4. 拖入压缩包 / 文档，或填写已解压的资料文件夹路径，开始检查。
-
-卸载：双击安装目录中的 `一键卸载.cmd`。该操作会停止运行中的检查并删除程序目录、快捷方式、历史报告与本机数据（`%LOCALAPPDATA%\MaskAudit`），原始申报材料不受影响。需要保留报告时先复制到其他位置。
-
-### AI 版（增强插件）
-
-1. 先完成基础版的解压（确认目录内存在 `app`、`runtime` 两个文件夹）。
-2. 完整解压 `MaskAudit-AI.zip`。
-3. 双击 `安装并启用AI.cmd`。插件与主程序在同一上级目录时会自动定位，否则按提示拖入主程序文件夹或输入路径。
-4. 安装完成后自动加载模型并打开检查界面，首次加载约 10–40 秒。此后可通过桌面「遮掩合规检查（AI增强）」或主程序目录中的「启动（AI增强）.cmd」启动。
-
-- 停止模型：`停止AI模型.cmd`。
-- 卸载插件：`卸载AI插件.cmd`，删除 `ai` 目录与启动入口并恢复安装前的规则状态，历史报告与原始材料不受影响。
-- 更换模型：将其他 `.gguf` 文件放入主程序目录的 `ai\models\`，删除原模型后启动即自动使用。
+安装步骤、常见问题与 SmartScreen 说明见 [MaskAudit-Portable/README.txt](MaskAudit-Portable/README.txt)。
 
 ---
 
-## 四、功能概览
+## 二、源码结构
 
-- **检查项**：总控、文件准入、文档结构、学校标识、学院标识、指导教师、学生信息、顾问与第三方、文本内容、图像视频、遮掩有效性、判定输出，共 157 项三态开关（违规 / 提示 / 忽略）。
-- **姓名核查**：从申报书表头读取申报者、成员与指导教师姓名，再在本项目其他材料中对照，命中结果列出姓名、页码与上下文；人名类结果按「提示」展示。
-- **规则包**：支持用本地模型读取指南生成规则包，或通过模板 + 提示句交由其他 AI 整理成 JSON 后导入；导入前自动备份原规则。
-- **报告输出**：每次检查生成独立目录，输出一份完整 Excel 报告（文件明细、汇总、结论、人工复核列），支持在界面内重新打开历史报告、写批注与标记复核状态。
-- **缓存与并行**：按「文件内容 + 当前规则」缓存，重复检查未修改文件时自动跳过；多核机器自动并行。
+```text
+MaskAudit-Portable/          基础版源码与便携包骨架
+  app/                       服务端、检查引擎、UI、规则
+    server.py                本地 HTTP 服务（默认 127.0.0.1:8765）
+    run_check.py             主检查引擎
+    verify_college.py        模糊命中复核
+    prior_college.py         上一轮问题 OCR 复核
+    generate_report_college.py  Excel 报告
+    pipeline.py              命令行流水线
+    rules.json               默认规则
+    switches.json            开关配置
+    ui/index.html            网页界面
+    smoke_test.py            冒烟测试
+    teachers.sample.txt      教师名单示例（真实名单不进入仓库）
+  models/yunet.onnx          YuNet 人脸检测模型（MIT）
+  setup/                     一键安装 / 卸载脚本
+  *.cmd                      启动、检查、诊断入口
+MaskAudit-AI-Plugin/         AI 插件源码
+  ai/shim/ollama_shim.py     Ollama 兼容接口
+  setup/                     安装 / 启动 / 停止 / 卸载
+  *.cmd                      插件入口
+packaging/publish.ps1        打包并上传 GitHub Release
+LICENSE                      AGPL-3.0
+THIRD-PARTY-NOTICES.md       第三方组件与许可证
+```
 
----
-
-## 五、常见问题
-
-**下载链接返回 404**
-仓库尚无正式版（草稿与预发布版本不计入 latest），或首次发布后 GitHub 跳转仍有 1–2 分钟缓存。稍后重试；仍失败的，确认访问路径为 `releases/latest/download/`。
-
-**Windows 提示「已保护你的电脑」**
-程序未购买代码签名证书，属于 SmartScreen 对未签名程序的常规提醒。点「更多信息」→「仍要运行」。`一键安装.cmd`、`一键卸载.cmd` 可能同样提示。
-
-**杀毒软件拦截 `llama-server.exe`**
-AI 版使用 llama.cpp 官方 Windows CPU 版，部分杀软会误报。将主程序文件夹加入信任即可。
-
-**提示 `runtime\python.exe was not found` 或找不到 `install.ps1`**
-ZIP 未完整解压，或是在压缩包预览窗口中直接运行。重新「全部解压缩」后从解压目录启动。
-
-**不要放在 `Program Files`、系统盘根目录**
-这些位置无写入权限，会导致启动或报告写入失败。
-
-**首次启动或首次检查较慢**
-首次运行需加载模型与 OCR 组件，之后会明显加快。扫描件 OCR、清晰人脸检测与本地模型复核是主要耗时项，可在规则页关闭不需要的项目。
-
-**单个文件显示「未检查」**
-常见原因：PDF 设置了打开密码、文件为旧版 `.doc` / `.ppt` / `.xls`、文件损坏或为 0 字节。旧版格式与 WPS 专有格式不支持检查，需另存为新格式或导出 PDF。
-
-**AI 版提示「AI 模型未就绪」**
-查看 `ai\run\ai.log` 与 `ai\run\llama.log`。插件使用 11499（兼容接口）与 11500（引擎）端口，不影响 Ollama 默认的 11434。CPU 不支持 AVX2 时引擎无法启动，可不安装插件，继续使用规则检查。
-
-**微信接收的目录拖不进去**
-浏览器无法读取文件夹，且微信目录层级深、文件名长。将文件夹压缩为 ZIP 后拖入，或把完整路径粘贴到「指定已解压的资料文件夹」。
-
-**端口被占用**
-主程序默认使用 8765；如被占用，启动窗口会提示原因，关闭占用该端口的程序后重试。
+`runtime/`、`pylibs/`、`.gguf` 模型和 llama.cpp 二进制体积较大，不进入 Git 历史，通过 Release 资产或本地构建提供。
 
 ---
 
-## 六、版本记录
+## 三、从源码运行
 
-**V0.1.1（2026-11-23）**
-首个公开发布版本。建立版本号体系；新增序号列、人工复核标记与批注；人名核查改为从整本申报书提取成员与指导教师；历史报告可在界面重新打开；只输出一份完整 Excel 报告；规则页可直接修改并保存；修复超长路径、微信超长文件名、OneDrive 桌面重定向、内存不足与 OCR 超时等问题；本地模型默认关闭。
+要求：Windows 10/11 x64、Python 3.12（64 位）。
+
+```powershell
+python -m pip install -r MaskAudit-Portable/app/requirements.txt
+python MaskAudit-Portable/app/server.py
+```
+
+启动后浏览器打开 `http://127.0.0.1:8765`。
+
+路径解析规则：
+
+- 配置文件默认 `MaskAudit-Portable/app/rules.json`，可用环境变量 `MASK_AUDIT_CONFIG` 覆盖。
+- 依赖目录默认 `MaskAudit-Portable/pylibs`（相对 `app` 的上一级），可用 `MASK_AUDIT_LIBS` 覆盖。
+- 检查脚本默认 `app/run_check.py` 等同目录，可用 `MASK_AUDIT_SCRIPTS` 覆盖。
+- 人脸模型默认 `MaskAudit-Portable/models/yunet.onnx`，也可在 `rules.json` 的 `face.model` 中指定。
+- 资料根目录用 `MASK_AUDIT_ROOT` 或 `rules.json` 的 `paths.data_root` 指定；没有默认的个人目录。
+- 工作目录默认 `%LOCALAPPDATA%\MaskAudit`，可用 `MASK_AUDIT_WORK` 覆盖；端口可用 `MASK_AUDIT_PORT` 覆盖。
+
+冒烟测试：
+
+```powershell
+python MaskAudit-Portable/app/smoke_test.py
+```
+
+测试会自动生成合成样例，覆盖文本命中、人名核查、复核脚本、Excel 生成与缓存，不读取真实申报材料。
 
 ---
 
-## 七、使用范围与免责声明
+## 四、构建便携包
 
-- 工具仅在本机读取材料并生成本地报告，不向任何服务器发送数据。
-- 检查结果为**辅助提示**，不构成合规结论。最终判断以本单位、评审主管部门的正式要求与人工复核为准。
-- 使用范围限于合法合规的材料自查。不得用于伪造、篡改或规避审查。
-- 工具按现状提供，不对因使用产生的评审结果承担责任。
+`packaging/publish.ps1` 会把 `MaskAudit-Portable` 与 `MaskAudit-AI-Plugin` 打成固定文件名的 ZIP，并调用 `gh` 创建 / 更新 Release。
 
-## 八、第三方组件
+```powershell
+.\packaging\publish.ps1 0.1.2 -DryRun
+```
 
-- AI 版推理引擎：llama.cpp 官方 Windows CPU 版，MIT License。
-- 本地模型：Qwen3-1.7B（Q4 量化），Apache License 2.0。
+注意：
+
+- 仓库默认不含 `runtime/`、`pylibs/`、`.gguf` 模型和 llama.cpp 二进制。要生成可分发的完整便携包，`-SourceRoot` 指向的目录必须已准备好这些文件。
+- 也可以在已解压的便携包目录上覆盖本仓库的 `app/`、`setup/` 与入口脚本，再进行打包。
+- 脚本默认以仓库根目录作为 `-SourceRoot`；Release 资产不会进入 Git 历史。
+
+---
+
+## 五、AI 插件
+
+AI 插件在基础版之上增加本地小模型语义复核，使用 llama.cpp + Qwen3-1.7B，纯 CPU 运行。
+
+- 源码：`MaskAudit-AI-Plugin/ai/shim/ollama_shim.py` 与 `setup/*.ps1`。
+- 模型与 llama.cpp 二进制：通过 `MaskAudit-AI.zip` Release 资产分发，不进入 Git。
+- 插件默认使用 `127.0.0.1:11499`（兼容接口）与 `127.0.0.1:11500`（引擎），不影响 Ollama 默认的 `11434`。
+
+---
+
+## 六、能检查什么
+
+按 12 类组织，共 **159 项配置**，其中 **97 项为三态开关**（违规 / 提示 / 忽略）。按当前实现状态：**68 项生效、22 项部分生效、69 项占位未实现**；未实现项不参与检查。
+
+- 文件准入：压缩包、嵌套压缩包、文件名、格式与完整性。
+- 文档结构：批注、修订、隐藏文字、页眉页脚、备注、文档属性。
+- 学校标识 / 学院标识：全称、前名、简称、英文名、Logo、域名等。
+- 指导教师 / 学生信息：姓名、职称、照片、签名、联系方式等。
+- 顾问与第三方：校内 / 校外顾问、合作单位、推荐人、评审人。
+- 文本内容：DOI、基金、致谢、参考文献、专利号、合同、证书、二维码等。
+- 图像视频：文档内嵌图片中的校徽、学院标识、人脸等。
+- 遮掩有效性：白框、马赛克、图层错位、边缘漏遮、隐藏文字等。
+- 判定输出：Excel 明细、汇总、结论、人工复核、批注。
+
+### 支持与不支持
+
+| 支持 | 不支持 |
+| :--- | :--- |
+| PDF、DOCX、PPTX、XLSX | 独立图片 / 视频 / 音频 |
+| ZIP、7Z、RAR（含嵌套） | OFD、旧版 `.doc/.ppt/.xls`、WPS 专有格式 |
+| 文档内嵌图片 OCR / 人脸 | 邮件 / MSG |
+
+检查结果是**辅助提示**，不构成合规结论，最终以人工复核和主管部门要求为准。
+
+---
+
+## 七、隐私与安全
+
+- 服务只监听 `127.0.0.1`，材料、报告和日志不上传。
+- 无遥测、无账号体系、无外部接口调用；本地模型默认关闭。
+- 报告、缓存与上传临时文件默认在 `%LOCALAPPDATA%\MaskAudit`，一键卸载会删除该目录。
+- 原始申报材料只读，不会被修改。
+- 程序未购买代码签名证书，Windows SmartScreen 可能提示“已保护你的电脑”；选择“更多信息 → 仍要运行”。
+
+---
+
+## 八、配置与规则
+
+- `MaskAudit-Portable/app/rules.json`：校名、前名、简称、学院、检查项、自定义正则、OCR 上限、人脸参数、模型地址等。
+- `MaskAudit-Portable/app/teachers.txt`：教师名单，一行一个姓名；该文件已被 `.gitignore` 排除，请勿提交真实名单。
+- 规则包：支持本地模型读取指南生成 JSON，或用模板 + 提示句交给外部 AI 整理后导入；导入前自动备份。
+- 默认规则以某高校为例，其他学校使用前请修改校名、学院和教师名单。
+
+---
+
+## 九、许可证
+
+本项目源码按 **GNU Affero General Public License v3.0（AGPL-3.0）** 发布，见 [LICENSE](LICENSE)。
+
+便携包使用了 PyMuPDF（AGPL-3.0 或 Artifex 商业许可双授权），本项目不购买商业许可，因此整体按 AGPL-3.0 分发。第三方组件、模型和推理引擎的许可证见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+
+如果你需要在非 AGPL 条款下分发，需要自行取得 Artifex 商业许可，或替换 PyMuPDF PDF 引擎。
+
+---
+
+## 十、反馈
+
+- Bug / 功能建议：<https://github.com/LIEH187666/mask-audit-releases/issues>
+- 提交问题时请附版本号、Windows 版本、复现步骤，以及 `诊断.cmd` 生成的 `diagnose_result.txt`。
+- 请勿上传真实申报材料、教师名单或学生个人信息；可用合成样例复现问题。
