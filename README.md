@@ -14,11 +14,11 @@
 
 ## 一、下载（普通用户）
 
-固定下载链接，始终指向最新正式版：
+固定下载链接，指向当前可安装的 `v0.1.1` 正式版（`v0.1.2` 为源码发布，不含安装包）：
 
 | 基础版 | AI 版（增强插件） |
 | :--- | :--- |
-| **[MaskAudit.zip](https://github.com/LIEH187666/mask-audit-releases/releases/latest/download/MaskAudit.zip)**<br>约 168 MB，独立运行 | **[MaskAudit-AI.zip](https://github.com/LIEH187666/mask-audit-releases/releases/latest/download/MaskAudit-AI.zip)**<br>约 1.1 GB，需先装基础版 |
+| **[MaskAudit.zip](https://github.com/LIEH187666/mask-audit-releases/releases/download/v0.1.1/MaskAudit.zip)**<br>约 168 MB，独立运行 | **[MaskAudit-AI.zip](https://github.com/LIEH187666/mask-audit-releases/releases/download/v0.1.1/MaskAudit-AI.zip)**<br>约 1.1 GB，需先装基础版 |
 
 历史版本与发布说明：<https://github.com/LIEH187666/mask-audit-releases/releases>
 
