@@ -174,3 +174,9 @@ AI 插件在基础版之上增加本地小模型语义复核，使用 llama.cpp 
 - Bug / 功能建议：<https://github.com/LIEH187666/mask-audit-releases/issues>
 - 提交问题时请附版本号、Windows 版本、复现步骤，以及 `诊断.cmd` 生成的 `diagnose_result.txt`。
 - 请勿上传真实申报材料、教师名单或学生个人信息；可用合成样例复现问题。
+
+---
+
+## 十一、更新日志
+
+完整版本记录见 [CHANGELOG.md](CHANGELOG.md)。`v0.1.2` 为源码发布版本，安装包仍沿用 `v0.1.1`。
