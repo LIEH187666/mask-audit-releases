@@ -162,10 +162,11 @@
 
 <div class="app">
   <aside class="side">
-    <div class="brand">遮掩合规检查<small id="appVersion">V0.1.1 · 盲审自查 · 数据不出本机</small></div>
+    <div class="brand">遮掩合规检查<small id="appVersion">V0.1.3 · 盲审自查 · 数据不出本机</small></div>
     <nav class="nav" id="nav">
       <button data-tab="new" class="active">新建检查</button>
       <button data-tab="rules">规则配置</button>
+      <button data-tab="ai">AI 插件</button>
       <button data-tab="result">检查结果</button>
       <button data-tab="errors">问题与日志</button>
       <button data-tab="about">关于与术语</button>
@@ -294,6 +295,61 @@
       <div class="row"><button id="saveRules">保存规则</button><span class="hint">规则文件：MaskAudit-App\rules.json</span></div>
     </section>
 
+    <!-- AI 插件 -->
+    <section id="tab-ai" style="display:none">
+      <h2>AI 插件（可选）</h2>
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <div>
+            <b id="aiStateTitle">正在读取状态…</b>
+            <div class="hint" id="aiStateMeta" style="margin-top:4px"></div>
+          </div>
+          <span class="chip" id="aiBadge">未知</span>
+        </div>
+        <div class="bar" style="margin:14px 0 6px"><i id="aiBar"></i></div>
+        <div class="row" style="justify-content:space-between">
+          <span class="hint" id="aiPct">0%</span>
+          <span class="hint" id="aiSpeed"></span>
+        </div>
+        <div class="hint" id="aiMsg" style="margin-top:8px"></div>
+        <div class="notice" id="aiError" style="display:none;margin-top:10px;border-left-color:var(--bad)"></div>
+        <div class="row" style="margin-top:14px">
+          <button id="aiInstall">一键安装</button>
+          <button class="ghost" id="aiStart">启动</button>
+          <button class="ghost" id="aiStop">停止</button>
+          <button class="ghost" id="aiCancel">取消下载</button>
+          <button class="danger" id="aiUninstall">卸载</button>
+        </div>
+        <div class="hint" style="margin-top:10px">安装过程在后台执行：下载安装包 → 校验 SHA256 → 解压到程序目录 → 调用 install_ai.ps1 启用配置 → 启动本地模型。全程不需要管理员权限；安装包约 1.03 GiB，请保持网络连接并预留足够磁盘空间。</div>
+      </div>
+      <div class="card">
+        <h2 style="font-size:15px">基础版与 AI 插件</h2>
+        <table>
+          <thead><tr><th style="width:34%">能力</th><th style="width:33%">基础版（仅规则）</th><th>基础版 + AI 插件</th></tr></thead>
+          <tbody>
+            <tr><td>运行方式</td><td>本地规则引擎，完全离线</td><td>本地规则引擎 + 本地小模型，完全离线</td></tr>
+            <tr><td>申报书表头</td><td>按字段规则比对申报者与负责人；无法判断时提示人工核对</td><td>规则无法判断时交由本地模型复核；模型不可用自动回退规则</td></tr>
+            <tr><td>文本、压缩包、OCR、人脸、元数据等检查</td><td>支持</td><td>支持，规则能力不变</td></tr>
+            <tr><td>依赖与占用</td><td>无需模型，占用小</td><td>约 1.03 GiB 安装包，运行时需要额外内存</td></tr>
+            <tr><td>适用场景</td><td>常规批量自查、低配电脑</td><td>表头排版复杂、需要语义辅助复核</td></tr>
+          </tbody>
+        </table>
+        <div class="hint" style="margin-top:10px">AI 插件是可选组件。未安装、下载失败或模型停止时，基础规则检查仍可正常使用。</div>
+      </div>
+      <div class="card">
+        <h2 style="font-size:15px">安装详情</h2>
+        <div class="kv">
+          <b>插件版本</b><span id="aiVersion">—</span>
+          <b>运行状态</b><span id="aiRunState">—</span>
+          <b>本地模型</b><span id="aiModel">—</span>
+          <b>程序目录</b><span id="aiMainDir">—</span>
+          <b>下载源</b><span id="aiSources">—</span>
+          <b>安装包校验</b><span id="aiSha">—</span>
+        </div>
+        <div class="hint" style="margin-top:10px">下载支持断点续传：网络中断后重新点击“继续下载”会从已下载位置接着传输。校验不通过时，可点击“重新下载”清除临时文件后重试。</div>
+      </div>
+    </section>
+
     <!-- 结果 -->
     <section id="tab-result" style="display:none">
       <h2>检查结果</h2>
@@ -387,7 +443,7 @@
       <h2>关于与术语</h2>
       <div class="card">
         <div class="kv">
-          <b>版本</b><span id="aboutVersion">V0.1.1</span>
+          <b>版本</b><span id="aboutVersion">V0.1.3</span>
           <b>数据边界</b><span>仅监听本机 127.0.0.1；材料、报告与日志均不上传；不修改原始文件</span>
           <b>支持格式</b><span>压缩包：ZIP、7Z、RAR（含嵌套压缩包）；文档：PDF、DOCX、PPTX、XLSX</span>
           <b>检查范围</b><span>默认检查全部受支持文件，并标注遮掩版、非遮掩版或未标注</span>
@@ -490,8 +546,9 @@ async function api(path, body){
 }
 function switchTab(name){
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active', b.dataset.tab===name));
-  ['new','rules','result','errors','about'].forEach(t=>$('#tab-'+t).style.display = t===name?'block':'none');
+  ['new','rules','ai','result','errors','about'].forEach(t=>$('#tab-'+t).style.display = t===name?'block':'none');
   if(name==='rules' && typeof renderSwitchGroups==='function') renderSwitchGroups();
+  if(name==='ai') renderAI((STATE||{}).ai || {});
 }
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
 
@@ -513,6 +570,95 @@ function fmtDuration(sec){
   if(sec < 3600) return Math.floor(sec/60) + ' 分 ' + (sec%60) + ' 秒';
   return Math.floor(sec/3600) + ' 小时 ' + Math.floor((sec%3600)/60) + ' 分';
 }
+function fmtSize(n){
+  n = Number(n || 0);
+  if(!isFinite(n) || n <= 0) return '0 B';
+  const u = ['B','KB','MB','GB'];
+  let i = 0;
+  while(n >= 1024 && i < u.length - 1){ n /= 1024; i++; }
+  return (i === 0 ? Math.round(n) : n.toFixed(1)) + ' ' + u[i];
+}
+const AI_PHASES = {idle:'未安装', preparing:'准备中', downloading:'下载中', verifying:'校验中', extracting:'解压中', installing:'安装中', starting:'启动中', done:'已完成', warning:'已安装', error:'安装中断', checksum_error:'校验失败', cancelled:'已取消'};
+function renderAI(ai){
+  if(!$('#tab-ai')) return;
+  ai = ai || {};
+  const st = ai.state || {};
+  const phase = st.phase || 'idle';
+  const busy = ['preparing','downloading','verifying','extracting','installing','starting'].includes(phase) || !!st.running;
+  const installed = !!ai.installed;
+  const running = !!ai.running;
+  let badge = '未安装', sev = '未检查';
+  if(running){ badge = '运行中'; sev = '通过'; }
+  else if(installed){ badge = '已安装 · 未运行'; sev = '待人工'; }
+  if(busy){ badge = AI_PHASES[phase] || '处理中'; sev = '待人工'; }
+  if(phase === 'error' || phase === 'checksum_error'){ badge = AI_PHASES[phase]; sev = '不通过'; }
+  $('#aiBadge').className = 'chip sev-' + sev;
+  $('#aiBadge').textContent = badge;
+
+  const title = running ? 'AI 插件已安装并运行'
+    : installed ? 'AI 插件已安装，当前未运行'
+    : busy ? ('AI 插件' + (AI_PHASES[phase] || '处理中'))
+    : '未安装 AI 插件';
+  $('#aiStateTitle').textContent = title;
+  const meta = [];
+  if(installed || busy) meta.push('版本 ' + (ai.version || ai.expected_version || '—'));
+  if(ai.model) meta.push(ai.model);
+  if(ai.model_size) meta.push(fmtSize(ai.model_size));
+  meta.push(running ? '127.0.0.1:11499' : '本地离线');
+  $('#aiStateMeta').textContent = meta.join(' · ');
+
+  const pct = installed && !busy ? 100 : Math.max(0, Math.min(100, Number(st.progress || 0)));
+  $('#aiBar').style.width = pct + '%';
+  $('#aiBar').classList.toggle('running', busy);
+  $('#aiPct').textContent = pct + '%';
+  if(phase === 'downloading' && st.speed > 0){
+    $('#aiSpeed').textContent = fmtSize(st.speed) + '/s' + (st.eta ? ' · 剩余约 ' + fmtDuration(st.eta) : '');
+  }else if(installed && ai.model_size){
+    $('#aiSpeed').textContent = '模型占用 ' + fmtSize(ai.model_size);
+  }else{
+    $('#aiSpeed').textContent = '';
+  }
+  $('#aiMsg').textContent = st.message || (installed ? 'AI 插件已安装，可在检查中参与申报书表头判断。' : '安装后可使用本地模型辅助判断；不安装时基础规则检查不受影响。');
+  const errText = st.error || (['error','checksum_error'].includes(phase) ? (st.message || '') : '');
+  $('#aiError').style.display = errText ? 'block' : 'none';
+  $('#aiError').textContent = errText || '';
+
+  const btn = $('#aiInstall');
+  btn.style.display = (!installed && !busy) ? '' : 'none';
+  btn.textContent = phase === 'checksum_error' ? '重新下载' : (ai.part_bytes > 0 ? '继续下载并安装' : '一键安装');
+  btn.dataset.force = phase === 'checksum_error' ? '1' : '';
+  $('#aiStart').style.display = (installed && !running && !busy) ? '' : 'none';
+  $('#aiStop').style.display = (running && !busy) ? '' : 'none';
+  $('#aiUninstall').style.display = (installed && !busy) ? '' : 'none';
+  $('#aiCancel').style.display = ['preparing','downloading','verifying'].includes(phase) ? '' : 'none';
+
+  $('#aiVersion').textContent = ai.version || ai.expected_version || '—';
+  $('#aiRunState').textContent = running ? '运行中（127.0.0.1:11499）' : (installed ? '已安装，未运行' : '未安装');
+  $('#aiModel').textContent = ai.model ? (ai.model + (ai.model_size ? '（' + fmtSize(ai.model_size) + '）' : '')) : '—';
+  $('#aiMainDir').textContent = ai.main_dir || '—';
+  $('#aiSources').textContent = (ai.sources && ai.sources.length) ? ai.sources.join('；') : '—';
+  $('#aiSha').textContent = ai.sha256 ? (ai.sha256.slice(0, 16) + '…') : '—';
+  $('#aiSha').title = ai.sha256 || '';
+}
+async function aiPost(path, body, okMsg){
+  document.querySelectorAll('#tab-ai button').forEach(b => b.disabled = true);
+  try{
+    const r = await api(path, body || {});
+    if(okMsg) toast(okMsg);
+    if(r && r.ok === false && r.error) toast(r.error);
+    await refresh();
+  }catch(e){ toast(e.message); }
+  finally{ document.querySelectorAll('#tab-ai button').forEach(b => b.disabled = false); }
+}
+$('#aiInstall').onclick = () => aiPost('/api/ai/install', {force: $('#aiInstall').dataset.force === '1'}, '已开始后台安装');
+$('#aiStart').onclick = () => aiPost('/api/ai/start', {}, '正在启动本地模型');
+$('#aiStop').onclick = () => aiPost('/api/ai/stop', {}, 'AI 模型已停止');
+$('#aiCancel').onclick = () => aiPost('/api/ai/cancel', {}, '正在取消下载');
+$('#aiUninstall').onclick = () => {
+  if(confirm('卸载将删除 ai 目录并恢复启用前的规则配置，历史报告与原始材料不受影响。确定卸载？')){
+    aiPost('/api/ai/uninstall', {}, 'AI 插件已卸载');
+  }
+};
 
 async function refresh(){
   try{
@@ -525,6 +671,7 @@ async function refresh(){
     }
     if(!s.accepted) showDisclaimer();
     renderJob();
+    renderAI(s.ai);
     renderReports(s.reports);
     if($('#tab-rules').style.display==='none') renderRules(s.rules);
   }catch(e){}

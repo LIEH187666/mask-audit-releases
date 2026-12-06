@@ -3,14 +3,14 @@
 只监听 127.0.0.1，不上传数据。
 """
 import os, sys, json, time, uuid, shutil, zipfile, threading, subprocess, traceback, re
-import base64, html
+import base64, html, hashlib
 import urllib.request, urllib.error
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 UI_DIR = os.path.join(APP_DIR, "ui")
-VERSION = "0.1.1"
+VERSION = "0.1.3"
 
 
 def lp(path):
@@ -97,6 +97,548 @@ def log(line):
         JOB["log"].append(line.rstrip())
         if len(JOB["log"]) > 2000:
             JOB["log"] = JOB["log"][-2000:]
+
+
+# ---------------------------------------------------------------------------
+# 可选 AI 插件：网页端下载、断点续传、SHA256 校验、解压、安装与启停
+# ---------------------------------------------------------------------------
+
+def _default_main_dir():
+    """便携包结构为 <主目录>/app/server.py；也允许用 MASK_AUDIT_MAIN 覆盖。"""
+    parent = os.path.dirname(APP_DIR)
+    if os.path.basename(APP_DIR).lower() == "app" or \
+            os.path.exists(os.path.join(parent, "runtime", "python.exe")):
+        return parent
+    return APP_DIR
+
+
+AI_MAIN = os.path.abspath(os.environ.get("MASK_AUDIT_MAIN") or _default_main_dir())
+AI_DIR = os.path.join(AI_MAIN, "ai")
+AI_CACHE_DIR = os.path.join(WORK_ROOT, "ai_plugin")
+AI_PACKAGE = os.path.join(AI_CACHE_DIR, "MaskAudit-AI.zip")
+AI_PART = AI_PACKAGE + ".part"
+AI_EXTRACT = os.path.join(AI_CACHE_DIR, "extract")
+AI_MANIFEST = os.path.join(AI_DIR, "plugin.json")
+AI_DEFAULT = {
+    "version": "0.1.1",
+    "size": 1110947573,
+    "sha256": "6fc7559b182bbc122c9842cf6a750dbeb1a5fa081272c76cf1fb774030404f67",
+    "retries": 4,
+    "sources": [
+        "https://github.com/LIEH187666/mask-audit-releases/releases/download/v0.1.1/MaskAudit-AI.zip",
+        "https://ghfast.top/https://github.com/LIEH187666/mask-audit-releases/releases/download/v0.1.1/MaskAudit-AI.zip",
+    ],
+}
+AI_LOCK = threading.RLock()
+AI_THREAD = {"t": None}
+AI_RATE = {"ts": 0.0, "bytes": 0, "speed": 0.0}
+AI_RUN_CACHE = {"ts": 0.0, "running": False}
+try:
+    _ai_part_start = os.path.getsize(lp(AI_PART)) if os.path.exists(lp(AI_PART)) else 0
+except Exception:
+    _ai_part_start = 0
+AI_INSTALL = {
+    "phase": "idle", "running": False, "progress": 0,
+    "downloaded": _ai_part_start, "total": AI_DEFAULT["size"],
+    "speed": 0.0, "eta": 0, "source": "", "error": "", "message": "",
+    "cancel": False, "updated": 0.0,
+}
+
+
+class AIDownloadError(Exception):
+    pass
+
+
+class AIChecksumError(Exception):
+    pass
+
+
+class AICancelled(Exception):
+    pass
+
+
+def _fmt_size(n):
+    try:
+        n = float(n or 0)
+    except Exception:
+        return "0 B"
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return ("%.1f %s" % (n, unit)) if unit != "B" else ("%d B" % n)
+        n /= 1024.0
+    return "%.1f GB" % n
+
+
+def ai_config():
+    """读取插件包配置：rules.json 的 ai_plugin 段，环境变量优先（便于镜像/测试）。"""
+    cfg = dict(AI_DEFAULT)
+    try:
+        raw = load_json(RULES, {}).get("ai_plugin") or {}
+        if isinstance(raw, dict):
+            for k in ("version", "sha256"):
+                if raw.get(k):
+                    cfg[k] = str(raw[k])
+            if raw.get("size"):
+                cfg["size"] = int(raw["size"])
+            if raw.get("retries"):
+                cfg["retries"] = int(raw["retries"])
+            if isinstance(raw.get("sources"), list) and raw["sources"]:
+                cfg["sources"] = [str(x) for x in raw["sources"] if str(x).strip()]
+    except Exception:
+        pass
+    env_sources = os.environ.get("MASK_AUDIT_AI_SOURCES")
+    if env_sources:
+        cfg["sources"] = [x.strip() for x in env_sources.split(";") if x.strip()]
+    env_sha = os.environ.get("MASK_AUDIT_AI_SHA256")
+    if env_sha:
+        cfg["sha256"] = env_sha.strip()
+    env_size = os.environ.get("MASK_AUDIT_AI_SIZE")
+    if env_size:
+        try:
+            cfg["size"] = int(env_size)
+        except Exception:
+            pass
+    env_ver = os.environ.get("MASK_AUDIT_AI_VERSION")
+    if env_ver:
+        cfg["version"] = env_ver.strip()
+    env_retries = os.environ.get("MASK_AUDIT_AI_RETRIES")
+    if env_retries:
+        try:
+            cfg["retries"] = max(1, int(env_retries))
+        except Exception:
+            pass
+    return cfg
+
+
+def _ai_set(**kw):
+    with AI_LOCK:
+        AI_INSTALL.update(kw)
+        AI_INSTALL["updated"] = time.time()
+
+
+def _ai_get():
+    with AI_LOCK:
+        return dict(AI_INSTALL)
+
+
+def _ai_rate(done, total):
+    now = time.time()
+    with AI_LOCK:
+        last_t, last_b = AI_RATE["ts"], AI_RATE["bytes"]
+        if not last_t:
+            AI_RATE["ts"], AI_RATE["bytes"] = now, done
+        elif now - last_t >= 0.7:
+            inst = (done - last_b) / max(0.001, now - last_t)
+            AI_RATE["speed"] = inst if AI_RATE["speed"] <= 0 else AI_RATE["speed"] * 0.7 + inst * 0.3
+            AI_RATE["ts"], AI_RATE["bytes"] = now, done
+        speed = max(0.0, AI_RATE["speed"])
+    eta = int((total - done) / speed) if speed > 1 and total > done else 0
+    return speed, eta
+
+
+def ai_installed():
+    try:
+        models = os.path.join(AI_DIR, "models")
+        if not os.path.exists(os.path.join(AI_DIR, "shim", "ollama_shim.py")):
+            return False
+        if not os.path.isdir(lp(models)):
+            return False
+        return any(str(n).lower().endswith(".gguf") for n in os.listdir(lp(models)))
+    except Exception:
+        return False
+
+
+def _probe_ai(force=False):
+    now = time.time()
+    with AI_LOCK:
+        if not force and now - AI_RUN_CACHE["ts"] < 5:
+            return AI_RUN_CACHE["running"]
+    ok = False
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:11499/api/tags", timeout=1.2) as r:
+            ok = getattr(r, "status", 200) == 200
+    except Exception:
+        ok = False
+    with AI_LOCK:
+        AI_RUN_CACHE["ts"], AI_RUN_CACHE["running"] = time.time(), ok
+    return ok
+
+
+def ai_status():
+    cfg = ai_config()
+    installed = ai_installed()
+    manifest = load_json(AI_MANIFEST, {}) if installed else {}
+    model, model_size = "", 0
+    try:
+        models = os.path.join(AI_DIR, "models")
+        if os.path.isdir(lp(models)):
+            for n in sorted(os.listdir(lp(models))):
+                if n.lower().endswith(".gguf"):
+                    model = n
+                    model_size = os.path.getsize(lp(os.path.join(models, n)))
+                    break
+    except Exception:
+        pass
+    part = 0
+    try:
+        if os.path.exists(lp(AI_PART)):
+            part = os.path.getsize(lp(AI_PART))
+    except Exception:
+        part = 0
+    st = _ai_get()
+    if not installed and part and st.get("phase") in ("idle", "error", "cancelled"):
+        st["downloaded"] = part
+        st["message"] = st.get("message") or ("检测到未完成的下载（%s），可继续。" % _fmt_size(part))
+    return {
+        "installed": installed,
+        "running": _probe_ai() if installed else False,
+        "version": str(manifest.get("version") or (cfg["version"] if installed else "")),
+        "expected_version": str(cfg["version"]),
+        "installed_at": manifest.get("installed_at", ""),
+        "model": model,
+        "model_size": model_size,
+        "main_dir": AI_MAIN,
+        "plugin_dir": AI_DIR,
+        "package_size": int(cfg.get("size") or 0),
+        "part_bytes": part,
+        "sources": list(cfg.get("sources") or []),
+        "sha256": cfg.get("sha256", ""),
+        "runtime_ready": os.path.exists(os.path.join(AI_MAIN, "runtime", "python.exe")),
+        "state": st,
+    }
+
+
+def _sha256_file(path):
+    h = hashlib.sha256()
+    with open(lp(path), "rb") as f:
+        while True:
+            b = f.read(4 * 1024 * 1024)
+            if not b:
+                break
+            h.update(b)
+    return h.hexdigest()
+
+
+def _ai_http_open(src, pos=0):
+    headers = {
+        "User-Agent": "MaskAudit/" + VERSION,
+        "Accept": "application/octet-stream",
+        "Accept-Encoding": "identity",
+    }
+    if pos:
+        headers["Range"] = "bytes=%d-" % pos
+    return urllib.request.urlopen(urllib.request.Request(src, headers=headers), timeout=60)
+
+
+def _download_from(src, total):
+    """从单个源下载；已存在的 .part 用 Range 续传。"""
+    pos = os.path.getsize(lp(AI_PART)) if os.path.exists(lp(AI_PART)) else 0
+    if total and pos > total:
+        try:
+            os.remove(lp(AI_PART))
+        except Exception:
+            pass
+        pos = 0
+    if total and pos == total:
+        _ai_set(phase="verifying", progress=88, downloaded=pos, total=total,
+                message="检测到已完整的安装包，开始校验…")
+        return
+    r = _ai_http_open(src, pos)
+    done = pos
+    try:
+        if pos and getattr(r, "status", 200) != 206:
+            # 源不支持 Range：从头开始，避免把完整文件重复追加
+            r.close()
+            pos = 0
+            done = 0
+            r = _ai_http_open(src, 0)
+        if not total:
+            try:
+                total = pos + int(r.headers.get("Content-Length") or 0)
+            except Exception:
+                total = 0
+        with open(lp(AI_PART), "ab" if pos else "wb") as f:
+            while True:
+                if AI_INSTALL.get("cancel"):
+                    raise AICancelled()
+                chunk = r.read(1024 * 1024)
+                if not chunk:
+                    break
+                f.write(chunk)
+                done += len(chunk)
+                speed, eta = _ai_rate(done, total)
+                pct = min(85, int(done * 85 / total)) if total else 0
+                _ai_set(phase="downloading", progress=pct, downloaded=done, total=total,
+                        speed=speed, eta=eta, source=src,
+                        message="正在下载 %s / %s" % (_fmt_size(done), _fmt_size(total)))
+    finally:
+        try:
+            r.close()
+        except Exception:
+            pass
+    if total and done != total:
+        raise AIDownloadError("下载未完成（%s / %s）" % (_fmt_size(done), _fmt_size(total)))
+
+
+def _download_ai_package(cfg, force=False):
+    os.makedirs(lp(AI_CACHE_DIR), exist_ok=True)
+    if force:
+        for p in (AI_PART, AI_PACKAGE):
+            try:
+                os.remove(lp(p))
+            except Exception:
+                pass
+    total = int(cfg.get("size") or 0)
+    expect = str(cfg.get("sha256") or "").lower()
+    sources = list(cfg.get("sources") or [])
+    retries = max(1, int(cfg.get("retries") or 4))
+    last = ""
+    checksum_failed = False
+    for attempt in range(retries):
+        for src in sources:
+            if AI_INSTALL.get("cancel"):
+                raise AICancelled()
+            try:
+                _ai_set(phase="downloading", progress=0, error="", source=src,
+                        total=total, message="正在连接下载源…")
+                _download_from(src, total)
+                _ai_set(phase="verifying", progress=88, message="正在校验安装包（SHA256）…")
+                actual = _sha256_file(AI_PART)
+                if expect and actual.lower() != expect:
+                    try:
+                        os.remove(lp(AI_PART))
+                    except Exception:
+                        pass
+                    checksum_failed = True
+                    last = "安装包 SHA256 不一致（实际 %s…）" % actual[:12]
+                    _ai_set(error=last, message="校验未通过，正在尝试其它下载源…")
+                    continue
+                os.replace(lp(AI_PART), lp(AI_PACKAGE))
+                _ai_set(phase="verifying", progress=90, downloaded=total, total=total, error="")
+                return src
+            except AICancelled:
+                raise
+            except AIChecksumError:
+                raise
+            except Exception as e:
+                host = re.sub(r"^https?://([^/]+).*$", r"\1", src) or "下载源"
+                last = "%s：%s" % (host, str(e)[:200])
+                _ai_set(phase="downloading", error="",
+                        message="下载中断，正在重试…（%s）" % str(e)[:100])
+                time.sleep(min(6, 2 + attempt * 2))
+        if AI_INSTALL.get("cancel"):
+            raise AICancelled()
+    if checksum_failed:
+        raise AIChecksumError(last or "安装包校验失败")
+    raise AIDownloadError(last or "下载失败")
+
+
+def _extract_ai(zip_path):
+    if os.path.isdir(lp(AI_EXTRACT)):
+        shutil.rmtree(lp(AI_EXTRACT), ignore_errors=True)
+    os.makedirs(lp(AI_EXTRACT), exist_ok=True)
+    root = os.path.abspath(AI_EXTRACT)
+    with zipfile.ZipFile(lp(zip_path)) as z:
+        infos = [i for i in z.infolist()
+                 if i.filename and not i.filename.replace("\\", "/").endswith("/")]
+        total = sum(max(0, i.file_size) for i in infos) or 1
+        done = 0
+        for info in infos:
+            name = info.filename.replace("\\", "/")
+            parts = [x for x in name.split("/") if x not in ("", ".", "..")]
+            if not parts:
+                continue
+            target = os.path.abspath(os.path.join(AI_EXTRACT, *parts))
+            if not (target == root or target.startswith(root + os.sep)):
+                continue
+            os.makedirs(lp(os.path.dirname(target)), exist_ok=True)
+            with z.open(info) as src, open(lp(target), "wb") as out:
+                while True:
+                    b = src.read(4 * 1024 * 1024)
+                    if not b:
+                        break
+                    out.write(b)
+                    done += len(b)
+                    pct = 90 + int(done * 5 / total)
+                    _ai_set(phase="extracting", progress=min(95, pct),
+                            message="正在解压 %s / %s" % (_fmt_size(done), _fmt_size(total)))
+    return AI_EXTRACT
+
+
+def _find_ai_root(base):
+    for dp, dn, fn in os.walk(lp(base)):
+        if "ai" in dn and "setup" in dn:
+            return dp
+    if os.path.isdir(lp(os.path.join(base, "ai"))):
+        return base
+    raise RuntimeError("安装包结构不完整：未找到 ai 与 setup 目录")
+
+
+def _copy_tree(src, dst):
+    src_abs = os.path.abspath(src)
+    dst_abs = os.path.abspath(dst)
+    for dp, dn, fn in os.walk(lp(src_abs)):
+        rel = os.path.relpath(dp, lp(src_abs))
+        target = dst_abs if rel == "." else os.path.join(dst_abs, rel)
+        os.makedirs(lp(target), exist_ok=True)
+        for name in fn:
+            shutil.copy2(lp(os.path.join(dp, name)), lp(os.path.join(target, name)))
+
+
+def _plain_path(path):
+    return path[4:] if str(path).startswith("\\\\?\\") else path
+
+
+def _run_ps(script, main, timeout=300):
+    cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+           "-File", _plain_path(script), "-Main", _plain_path(main)]
+    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", timeout=timeout,
+                       creationflags=0x08000000 if os.name == "nt" else 0)
+    if p.returncode != 0:
+        detail = ((p.stdout or "") + (p.stderr or "")).strip()
+        raise RuntimeError("安装脚本退出码 %d：%s" % (p.returncode, detail[-400:]))
+    return (p.stdout or "").strip()
+
+
+def _ai_start(timeout=180):
+    if _probe_ai(force=True):
+        return True
+    py = os.path.join(AI_MAIN, "runtime", "python.exe")
+    shim = os.path.join(AI_DIR, "shim", "ollama_shim.py")
+    if not os.path.exists(lp(py)):
+        raise RuntimeError("未找到 runtime\\python.exe，无法启动本地模型")
+    if not os.path.exists(lp(shim)):
+        raise RuntimeError("未找到 ai\\shim\\ollama_shim.py，请重新安装插件")
+    run_dir = os.path.join(AI_DIR, "run")
+    os.makedirs(lp(run_dir), exist_ok=True)
+    logf = open(lp(os.path.join(run_dir, "start-web.log")), "ab")
+    try:
+        proc = subprocess.Popen([py, shim], cwd=AI_DIR, stdin=subprocess.DEVNULL,
+                                stdout=logf, stderr=subprocess.STDOUT,
+                                creationflags=0x08000000 if os.name == "nt" else 0)
+    finally:
+        logf.close()
+    start = time.time()
+    while time.time() - start < timeout:
+        if _probe_ai(force=True):
+            return True
+        if proc.poll() is not None:
+            break
+        time.sleep(1)
+    return False
+
+
+def _ai_stop():
+    script = os.path.join(AI_DIR, "setup", "stop_ai.ps1")
+    if os.path.exists(lp(script)):
+        _run_ps(script, AI_MAIN, timeout=90)
+    with AI_LOCK:
+        AI_RUN_CACHE["ts"], AI_RUN_CACHE["running"] = 0.0, False
+    return True
+
+
+def _ai_uninstall():
+    script = os.path.join(AI_DIR, "setup", "uninstall_ai.ps1")
+    if os.path.exists(lp(script)):
+        _run_ps(script, AI_MAIN, timeout=180)
+    else:
+        shutil.rmtree(lp(AI_DIR), ignore_errors=True)
+        try:
+            os.remove(lp(os.path.join(AI_MAIN, "启动（AI增强）.cmd")))
+        except Exception:
+            pass
+    shutil.rmtree(lp(AI_CACHE_DIR), ignore_errors=True)
+    with AI_LOCK:
+        AI_RUN_CACHE["ts"], AI_RUN_CACHE["running"] = 0.0, False
+        AI_RATE["ts"], AI_RATE["bytes"], AI_RATE["speed"] = 0.0, 0, 0.0
+        AI_INSTALL.update({"phase": "idle", "running": False, "progress": 0,
+                           "downloaded": 0, "speed": 0.0, "eta": 0, "source": "",
+                           "error": "", "message": "AI 插件已卸载，基础规则检查不受影响。",
+                           "cancel": False, "updated": time.time()})
+    return True
+
+
+def _ai_install_worker(force):
+    try:
+        cfg = ai_config()
+        _ai_set(running=True, phase="preparing", progress=0, error="", cancel=False,
+                total=int(cfg.get("size") or 0), speed=0.0, eta=0,
+                message="正在检查运行环境…")
+        if not os.path.exists(lp(os.path.join(AI_MAIN, "runtime", "python.exe"))):
+            raise RuntimeError("未找到 runtime\\python.exe，请在完整便携包中运行本工具")
+        need = int(cfg.get("size") or 0) * 2 + 256 * 1024 * 1024
+        try:
+            free_cache = shutil.disk_usage(lp(AI_CACHE_DIR if os.path.isdir(lp(AI_CACHE_DIR)) else WORK_ROOT)).free
+            free_main = shutil.disk_usage(lp(AI_MAIN)).free
+            if min(free_cache, free_main) < need:
+                raise RuntimeError("磁盘空间不足：安装与解压至少需要 %s 可用空间" % _fmt_size(need))
+        except RuntimeError:
+            raise
+        except Exception:
+            pass
+        if ai_installed():
+            _ai_set(phase="preparing", message="正在停止已运行的 AI 组件…")
+            try:
+                _ai_stop()
+            except Exception:
+                pass
+        src = _download_ai_package(cfg, force=force)
+        _ai_set(phase="extracting", progress=90, message="正在解压插件包…")
+        base = _extract_ai(AI_PACKAGE)
+        root = _find_ai_root(base)
+        _ai_set(phase="installing", progress=96, message="正在复制插件文件…")
+        if os.path.isdir(lp(AI_DIR)):
+            shutil.rmtree(lp(AI_DIR), ignore_errors=True)
+        _copy_tree(os.path.join(root, "ai"), AI_DIR)
+        _ai_set(phase="installing", progress=98, message="正在启用本地模型配置…")
+        _run_ps(os.path.join(root, "setup", "install_ai.ps1"), AI_MAIN)
+        save_json(AI_MANIFEST, {
+            "version": str(cfg.get("version") or ""),
+            "source": src,
+            "sha256": str(cfg.get("sha256") or ""),
+            "package_size": int(cfg.get("size") or 0),
+            "installed_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        })
+        # 安装完成后删除安装包与解压目录，释放约 2 GB 空间
+        for p in (AI_PACKAGE, AI_PART):
+            try:
+                os.remove(lp(p))
+            except Exception:
+                pass
+        shutil.rmtree(lp(AI_EXTRACT), ignore_errors=True)
+        _ai_set(phase="starting", progress=99,
+                message="正在加载本地模型（首次约 10–40 秒）…")
+        if _ai_start():
+            _ai_set(phase="done", progress=100, running=False, error="",
+                    message="AI 插件已安装并启动，可在检查中参与申报书表头判断。")
+        else:
+            _ai_set(phase="warning", progress=100, running=False, error="",
+                    message="插件已安装，但模型未能启动。可点击“启动”重试，或查看 ai\\run\\ai.log。")
+    except AICancelled:
+        _ai_set(phase="cancelled", running=False, progress=0,
+                message="下载已取消，已保留未完成部分，可稍后继续。")
+    except AIChecksumError as e:
+        _ai_set(phase="checksum_error", running=False, error=str(e),
+                message="安装包校验失败，请点击“重新下载”。")
+    except Exception as e:
+        _ai_set(phase="error", running=False, error=str(e),
+                message="安装未完成：%s" % str(e)[:300])
+    finally:
+        with AI_LOCK:
+            AI_INSTALL["running"] = False
+
+
+def ai_install_async(force=False):
+    with AI_LOCK:
+        t = AI_THREAD.get("t")
+        if t and t.is_alive():
+            return False
+        AI_INSTALL["cancel"] = False
+        t = threading.Thread(target=_ai_install_worker, args=(force,), daemon=True)
+        AI_THREAD["t"] = t
+        t.start()
+    return True
 
 
 def safe_upload_name(name):
@@ -1106,7 +1648,11 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, {"job": JOB, "accepted": os.path.exists(ACCEPT),
                              "version": VERSION,
                              "rules": load_json(RULES, {}),
+                             "ai": ai_status(),
                              "reports": list_reports()})
+            return
+        if u.path == "/api/ai/status":
+            self._send(200, ai_status())
             return
         if u.path == "/api/note":
             p = parse_qs(u.query).get("path", [""])[0]
@@ -1146,6 +1692,57 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, {"path": path, "name": name})
                 return
             body = self.rfile.read(n) if n else b""
+            if u.path == "/api/ai/install":
+                d = {}
+                if body:
+                    try:
+                        d = json.loads(body.decode("utf-8"))
+                    except Exception:
+                        d = {}
+                if not ai_status().get("runtime_ready"):
+                    self._send(400, {"error": "未找到 runtime\\python.exe，请在完整便携包中运行本工具"})
+                    return
+                if not ai_install_async(bool(d.get("force"))):
+                    self._send(409, {"error": "AI 插件正在安装，请等待当前任务完成"})
+                    return
+                self._send(200, {"ok": True})
+                return
+            if u.path == "/api/ai/cancel":
+                with AI_LOCK:
+                    AI_INSTALL["cancel"] = True
+                self._send(200, {"ok": True})
+                return
+            if u.path == "/api/ai/start":
+                if not ai_installed():
+                    self._send(400, {"error": "AI 插件尚未安装"})
+                    return
+                try:
+                    ok = _ai_start(timeout=180)
+                except Exception as e:
+                    self._send(500, {"error": str(e)})
+                    return
+                self._send(200, {"ok": ok, "running": _probe_ai(force=True),
+                                 "error": "" if ok else "模型未在 180 秒内就绪，请查看 ai\\run\\ai.log"})
+                return
+            if u.path == "/api/ai/stop":
+                if not ai_installed():
+                    self._send(400, {"error": "AI 插件尚未安装"})
+                    return
+                try:
+                    _ai_stop()
+                except Exception as e:
+                    self._send(500, {"error": str(e)})
+                    return
+                self._send(200, {"ok": True})
+                return
+            if u.path == "/api/ai/uninstall":
+                try:
+                    _ai_uninstall()
+                except Exception as e:
+                    self._send(500, {"error": str(e)})
+                    return
+                self._send(200, {"ok": True})
+                return
             if u.path == "/api/accept":
                 save_json(ACCEPT, {"accepted": True, "time": time.strftime("%Y-%m-%d %H:%M:%S")})
                 self._send(200, {"ok": True}); return
