@@ -99,7 +99,7 @@ SCRIPT_VERSION = "P3-2026-11-21"
 def say_long_path():
     if os.name == "nt" and len(BASE) >= 200:
         print("提示：资料路径较长，已启用长路径兼容；若仍有文件失败，"
-              "建议把资料文件夹移到较短的路径（如 D:\\检查资料）后重试。")
+              "建议把资料文件夹移到较短的路径（如较短的本地目录）后重试。")
 
 say_long_path()
 os.makedirs(lp(OUT), exist_ok=True)
@@ -1001,11 +1001,18 @@ def llm_chat(prompt, max_tokens=400, timeout=120):
         _LLM_STATE["ok"] = False   # 超时/报错后，后续申报书直接走规则，避免拖几小时
         raise
 
+def ai_semantic_on():
+    """AI 增强总开关 + 语义判定开关都打开时才调用本地模型。"""
+    return sw_on("ai.enable", True) and sw_on("ai.semantic", True)
+
+
 def declaration_check_text(raw_text):
     """优先让本地模型判断表头；失败时回退到规则。"""
     text = re.sub(r"\n{2,}", "\n", raw_text or "")[:12000]
     if not text.strip():
         return {"verdict": "待人工", "detail": "未读取到文本层，可能为扫描件", "by": "rule"}
+    if not ai_semantic_on():
+        return declaration_rule_text(raw_text)
     prompt = (
         "/no_think\n"
         "你是挑战杯匿名审查助手。下面是某项目申报书的文本（含前两页）。只判断表头两项：\n"
@@ -1514,7 +1521,8 @@ def process_one(item, checks):
                     rec["hits"].extend(fh)
                 if is_decl and decl_on and decl_header:
                     # 扫描版申报书：前两页单独做一次高分辨率 OCR，专读表头
-                    if sum(len(t.strip()) for _, t in text_units[:2]) < 20:
+                    if sw_on("ai.ocr_fallback", True) and \
+                            sum(len(t.strip()) for _, t in text_units[:2]) < 20:
                         for i in range(min(2, len(doc))):
                             try:
                                 htxt, _ = ocr_with_retry(_prepare_for_ocr(_page_bgr(doc[i], 250)))

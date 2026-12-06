@@ -8,7 +8,7 @@ CFG_PATH = os.path.join(APP_DIR, "rules.json")
 CFG = json.load(open(CFG_PATH, encoding="utf-8"))
 
 def ask_root():
-    print("首次使用：请填写“学院申报资料”的根目录（例如 D:\\挑战杯\\学院申报资料）。")
+    print("首次使用：请填写“学院申报资料”的根目录（例如一个较短的本地目录）。")
     p = input("路径：").strip().strip('"')
     if not os.path.isdir(p):
         print("目录不存在，退出。")

@@ -9,6 +9,9 @@
 - 支持 ZIP / 7Z / RAR（含嵌套压缩包）与 PDF / DOCX / PPTX / XLSX。
 - 支持规则匹配、扫描件 OCR、人脸检测、文档元数据 / 批注 / 修订 / 隐藏内容检查。
 - 本地语义模型为可选组件；未安装模型时，全部检查按规则执行。
+- 界面常驻显示 AI 插件状态（未安装 / 已安装未启动 / 运行中），可单独开关语义判定、规则包生成、OCR 兜底。
+- 检查结果标出 AI 参与的判定并支持“只看 AI 判定”筛选；汇总与 Excel / JSON 报告统计 AI 判定条数。
+- “标记已复核”持久化保存，记录复核时间，可取消，并写入 Excel 与报告目录下的人工复核.json。
 - 检查结果是辅助提示，不构成合规结论，最终以人工复核和主管部门要求为准。
 
 ## 基础版与 AI 插件
@@ -27,23 +30,26 @@ AI 插件为可选组件。未安装、下载失败或模型停止时，基础�
 
 | 版本 | 类型 | 资产 | 说明 |
 | :--- | :--- | :--- | :--- |
-| v0.1.3 | 源码 / 文档发布 | 无新二进制 | 新增网页端一键安装 AI 插件；基础版安装包仍沿用 v0.1.1 |
+| v0.1.3 | 二进制 + 源码发布（Latest） | `MaskAudit.zip`、`MaskAudit-AI.zip` | 当前版本；新增 AI 状态与增强开关、AI 判定标记与统计、人工复核持久化 |
 | v0.1.2 | 源码 / 文档发布 | 无 | 首次公开源码，许可证调整为 AGPL-3.0 |
-| v0.1.1 | 二进制发布 | `MaskAudit.zip`、`MaskAudit-AI.zip` | 可安装的便携包；未包含 v0.1.3 的网页端安装入口 |
+| v0.1.1 | 历史版本（已下架二进制） | 无 | 旧安装包含构建机路径，已移除资产，仅保留发布记录 |
 
 安装包下载：
 
 | 基础版 | AI 插件（可选） |
 | :--- | :--- |
-| [MaskAudit.zip](https://github.com/LIEH187666/mask-audit-releases/releases/download/v0.1.1/MaskAudit.zip)<br>约 168.8 MiB | [MaskAudit-AI.zip](https://github.com/LIEH187666/mask-audit-releases/releases/download/v0.1.1/MaskAudit-AI.zip)<br>约 1.03 GiB |
+| [MaskAudit.zip](https://github.com/LIEH187666/mask-audit-releases/releases/download/v0.1.3/MaskAudit.zip)<br>约 165.1 MiB | [MaskAudit-AI.zip](https://github.com/LIEH187666/mask-audit-releases/releases/download/v0.1.3/MaskAudit-AI.zip)<br>约 1.03 GiB |
+
+SHA256：
+
+- `MaskAudit.zip`：`a2a9169509f1d7c2019a7b27613f4782b406ad2a13e54cb14bd32729c8f58143`
+- `MaskAudit-AI.zip`：`6078d6b054d3b9b007d312d9bff4d5884e3cb8d23bc76c84a8f8ed04b47a4b5f`
 
 历史版本与发布说明：<https://github.com/LIEH187666/mask-audit-releases/releases>
 
 ## 网页端一键安装 AI 插件
 
-该功能包含在 v0.1.3 源码中，运行源码或使用基于 v0.1.3 构建的便携包时可用。v0.1.1 安装包不包含此入口，仍需按插件包内的说明手动安装。
-
-在网页界面打开“AI 插件”页，点击“一键安装”后，服务端依次执行：
+该功能已在 v0.1.3 便携包中可用。在网页界面打开“AI 插件”页，点击“一键安装”后，服务端依次执行：
 
 1. 从配置的下载源获取 `MaskAudit-AI.zip`。默认源为 GitHub Release，并提供备用镜像。
 2. 下载支持 HTTP Range 断点续传；网络中断后再次点击“继续下载并安装”，会从已有 `.part` 文件继续。
@@ -59,13 +65,13 @@ AI 插件为可选组件。未安装、下载失败或模型停止时，基础�
 ```json
 {
   "ai_plugin": {
-    "version": "0.1.1",
-    "size": 1110947573,
-    "sha256": "6fc7559b182bbc122c9842cf6a750dbeb1a5fa081272c76cf1fb774030404f67",
+    "version": "0.1.3",
+    "size": 1110947634,
+    "sha256": "6078d6b054d3b9b007d312d9bff4d5884e3cb8d23bc76c84a8f8ed04b47a4b5f",
     "retries": 4,
     "sources": [
-      "https://github.com/LIEH187666/mask-audit-releases/releases/download/v0.1.1/MaskAudit-AI.zip",
-      "https://ghfast.top/https://github.com/LIEH187666/mask-audit-releases/releases/download/v0.1.1/MaskAudit-AI.zip"
+      "https://github.com/LIEH187666/mask-audit-releases/releases/download/v0.1.3/MaskAudit-AI.zip",
+      "https://ghfast.top/https://github.com/LIEH187666/mask-audit-releases/releases/download/v0.1.3/MaskAudit-AI.zip"
     ]
   }
 }
@@ -207,4 +213,4 @@ AI 插件在基础版之上增加本地小模型语义复核，使用 llama.cpp 
 
 ## 更新日志
 
-完整版本记录见 [CHANGELOG.md](CHANGELOG.md)。`v0.1.3` 为源码发布版本，新增网页端一键安装 AI 插件；可安装资产仍为 `v0.1.1`。
+完整版本记录见 [CHANGELOG.md](CHANGELOG.md)。`v0.1.3` 为当前 Latest 版本，提供基础版与 AI 插件两个安装包。

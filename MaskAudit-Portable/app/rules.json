@@ -53,13 +53,13 @@
     "output_dir_name": "_遮眼检查报告"
   },
   "ai_plugin": {
-    "version": "0.1.1",
-    "size": 1110947573,
-    "sha256": "6fc7559b182bbc122c9842cf6a750dbeb1a5fa081272c76cf1fb774030404f67",
+    "version": "0.1.3",
+    "size": 1110947634,
+    "sha256": "6078d6b054d3b9b007d312d9bff4d5884e3cb8d23bc76c84a8f8ed04b47a4b5f",
     "retries": 4,
     "sources": [
-      "https://github.com/LIEH187666/mask-audit-releases/releases/download/v0.1.1/MaskAudit-AI.zip",
-      "https://ghfast.top/https://github.com/LIEH187666/mask-audit-releases/releases/download/v0.1.1/MaskAudit-AI.zip"
+      "https://github.com/LIEH187666/mask-audit-releases/releases/download/v0.1.3/MaskAudit-AI.zip",
+      "https://ghfast.top/https://github.com/LIEH187666/mask-audit-releases/releases/download/v0.1.3/MaskAudit-AI.zip"
     ]
   },
   "ui": {
@@ -70,6 +70,10 @@
     "low_spec": false
   },
   "switches": {
+    "ai.enable": true,
+    "ai.semantic": true,
+    "ai.pack": true,
+    "ai.ocr_fallback": true,
     "profile.name": "2026",
     "profile.stage": "不分阶段",
     "profile.default_behavior": "提示",

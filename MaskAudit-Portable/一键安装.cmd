@@ -19,7 +19,7 @@ if defined MASK_AUDIT_INSTALL_DIR set "TARGET=%MASK_AUDIT_INSTALL_DIR%"
 if defined TARGET goto have_target
 echo 安装位置可直接回车使用默认目录：
 echo   %LOCALAPPDATA%\Programs\MaskAudit
-set /p "TARGET=也可输入其他路径（例如 D:\MaskAudit）："
+set /p "TARGET=也可输入其他路径（例如一个简短的英文目录）："
 :have_target
 if defined TARGET set "TARGET=%TARGET:"=%"
 if defined TARGET set "MASK_AUDIT_INSTALL_DIR=%TARGET%"

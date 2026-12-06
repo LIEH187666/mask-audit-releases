@@ -72,7 +72,7 @@ try:
         os.makedirs(lp(d), exist_ok=True)
 except OSError as e:
     print("无法创建数据目录：", e)
-    print("请把工具解压到可写目录（例如桌面或 D:\\MaskAudit），"
+    print("请把工具解压到可写目录（例如桌面或一个简短的英文目录），"
           "不要放在 Program Files，也不要在压缩包预览里直接运行。")
     sys.exit(3)
 
@@ -91,6 +91,14 @@ def load_json(p, default):
 def save_json(p, obj):
     with open(lp(p), "w", encoding="utf-8") as f:
         json.dump(obj, f, ensure_ascii=False, indent=2)
+
+
+def _sw_on(rules, key, default=True):
+    """读取 rules.switches 里的开关；兼容布尔值与“开/关”文本。"""
+    v = (rules.get("switches") or {}).get(key, default)
+    if isinstance(v, bool):
+        return v
+    return str(v) in ("开", "是", "true", "True")
 
 def log(line):
     with LOCK:
@@ -120,13 +128,13 @@ AI_PART = AI_PACKAGE + ".part"
 AI_EXTRACT = os.path.join(AI_CACHE_DIR, "extract")
 AI_MANIFEST = os.path.join(AI_DIR, "plugin.json")
 AI_DEFAULT = {
-    "version": "0.1.1",
-    "size": 1110947573,
-    "sha256": "6fc7559b182bbc122c9842cf6a750dbeb1a5fa081272c76cf1fb774030404f67",
+    "version": "0.1.3",
+    "size": 1110947634,
+    "sha256": "6078d6b054d3b9b007d312d9bff4d5884e3cb8d23bc76c84a8f8ed04b47a4b5f",
     "retries": 4,
     "sources": [
-        "https://github.com/LIEH187666/mask-audit-releases/releases/download/v0.1.1/MaskAudit-AI.zip",
-        "https://ghfast.top/https://github.com/LIEH187666/mask-audit-releases/releases/download/v0.1.1/MaskAudit-AI.zip",
+        "https://github.com/LIEH187666/mask-audit-releases/releases/download/v0.1.3/MaskAudit-AI.zip",
+        "https://ghfast.top/https://github.com/LIEH187666/mask-audit-releases/releases/download/v0.1.3/MaskAudit-AI.zip",
     ],
 }
 AI_LOCK = threading.RLock()
@@ -746,8 +754,12 @@ def report_overview(report_dir, meta):
     except Exception:
         return meta
     hi = mid = bad = 0
+    ai = 0
     mid_cats = {"二级学院名称", "职称（待复核）", "疑似未模糊人脸", "文档元数据"}
     for r in data:
+        if (r.get("declaration") or {}).get("by") == "llm" or \
+                any(h.get("by") == "llm" for h in r.get("hits", [])):
+            ai += 1
         if r.get("error"):
             bad += 1
             continue
@@ -768,7 +780,7 @@ def report_overview(report_dir, meta):
             hi += 1
         elif "中" in levels or (cats & mid_cats) or r.get("face_hits"):
             mid += 1
-    meta["概况"] = {"建议修改": hi, "建议复核": mid, "未检查": bad}
+    meta["概况"] = {"建议修改": hi, "建议复核": mid, "未检查": bad, "AI判定": ai}
     try:
         save_json(os.path.join(report_dir, "任务信息.json"), meta)
     except Exception:
@@ -1081,7 +1093,8 @@ def parse_results(report_dir, base="", mode=""):
     summary = {"校名": 0, "学院": 0, "DOI": 0, "指导老师": 0, "职称": 0, "人脸": 0, "元数据": 0,
                "人名": 0,
                "申报书通过": 0, "申报书不通过": 0, "申报书待人工": 0,
-               "参考件文件": 0, "参考件命中": 0}
+               "参考件文件": 0, "参考件命中": 0,
+               "ai_files": 0, "ai_decl": 0, "ai_hits": 0, "ocr_hits": 0, "已复核": 0}
     for idx, r in enumerate(data, 1):
         counts = {"校名": 0, "学院": 0, "DOI": 0, "指导老师": 0, "职称": 0, "人脸": 0, "元数据": 0}
         pages = {}
@@ -1108,7 +1121,17 @@ def parse_results(report_dir, base="", mode=""):
         d = r.get("declaration")
         is_decl = r.get("kind") == "申报书"
         verdict = (d or {}).get("verdict", "") if is_decl else ""
+        decl_by = (d or {}).get("by", "") if is_decl else ""
         detail = (d or {}).get("detail", "") or r.get("note", "")
+        ai_hits = sum(1 for h in r.get("hits", []) if h.get("by") == "llm")
+        ocr_hits = sum(1 for h in r.get("hits", []) if h.get("by") == "ocr")
+        ai_used = decl_by == "llm" or ai_hits > 0
+        if ai_used:
+            summary["ai_files"] += 1
+        if decl_by == "llm":
+            summary["ai_decl"] += 1
+        summary["ai_hits"] += ai_hits
+        summary["ocr_hits"] += ocr_hits
         if is_decl and not d:
             detail = detail or "未执行申报书表头检查（可在规则页开启）"
         elif is_decl and verdict == "待人工" and not detail:
@@ -1132,6 +1155,9 @@ def parse_results(report_dir, base="", mode=""):
             if nums:
                 pages_map[k] = nums
         err = r.get("error") or ""
+        rev = reviews.get(r.get("file", "")) or {}
+        if rev.get("status"):
+            summary["已复核"] += 1
         abs_file = ""
         if base:
             cand = os.path.join(base, r.get("file", ""))
@@ -1161,16 +1187,18 @@ def parse_results(report_dir, base="", mode=""):
             "file": r.get("file", ""), "abs": abs_file, "project": r.get("project", ""),
             "kind": r.get("kind", ""), "pages": r.get("pages", 0),
             "scope": r.get("scope", ""), "counts": counts, "verdict": verdict,
-            "decl_by": (d or {}).get("by", ""),
+            "decl_by": decl_by,
+            "ai_hits": ai_hits, "ocr_hits": ocr_hits, "ai_used": ai_used,
             "detail": detail,
-            "reviewed": bool((reviews.get(r.get("file", "")) or {}).get("status")),
-            "review_note": (reviews.get(r.get("file", "")) or {}).get("note", ""),
-            "review_time": (reviews.get(r.get("file", "")) or {}).get("time", ""),
+            "reviewed": bool(rev.get("status")),
+            "review_note": rev.get("note", ""),
+            "review_time": rev.get("time", ""),
             "error": err, "note": r.get("note", ""),
             "severity": sev,
             "pages_map": pages_map,
             "hits": [{"page": h.get("page"), "cat": h.get("cat"), "term": h.get("term"),
                       "snip": (h.get("snip") or "")[:160], "level": h.get("level", ""),
+                      "by": h.get("by", ""),
                       "verified": h.get("verified_expose"),
                       "teacher_hint": h.get("is_teacher_hint")}
                      for h in (r.get("hits") or [])][:300],
@@ -1186,7 +1214,7 @@ def friendly_error(e):
     if "password" in low or "encrypted" in low or "加密" in text:
         return "有 PDF 设置了打开密码或加密，无法读取内容。请提供未加密的版本。"
     if "winerror 3" in low or "filenotfound" in low or "no such file" in low:
-        return "找不到文件或路径过长。请确认资料没有被移动，或把文件夹整体放到较短的路径（如 D:\\检查资料）后重试。"
+        return "找不到文件或路径过长。请确认资料没有被移动，或把文件夹整体放到较短的路径（如较短的本地目录）后重试。"
     if "工具自己的安装包" in text:
         return "这是检查工具自己的安装包，不是申报资料。请改拖学院资料压缩包；要运行工具请解压后双击“启动界面.cmd”。"
     if "can't read onnx" in low or "无法读取 onnx" in low:
@@ -1322,6 +1350,8 @@ def job_thread(mode, source, job_dir, jid):
             "建议修改": sum(1 for f in files if f.get("severity") == "高"),
             "建议复核": sum(1 for f in files if f.get("severity") == "中"),
             "未检查": sum(1 for f in files if f.get("error")),
+            "AI判定": int((result.get("summary") or {}).get("ai_files") or 0),
+            "已复核": int((result.get("summary") or {}).get("已复核") or 0),
         }
         save_json(os.path.join(report_dst, "任务信息.json"), {
             "任务编号": jid, "版本": VERSION, "方式": mode, "来源": source,
@@ -1761,7 +1791,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not src or not os.path.exists(src):
                     self._send(400, {"error": "指南文件不存在"}); return
                 try:
-                    if load_json(RULES, {}).get("llm", {}).get("enabled") is not True:
+                    rules_now = load_json(RULES, {})
+                    if not _sw_on(rules_now, "ai.enable", True) or \
+                            not _sw_on(rules_now, "ai.pack", True):
+                        raise ValueError("“AI 增强 - 规则包生成”开关已关闭，"
+                                         "请先到规则配置里打开该开关。")
+                    if rules_now.get("llm", {}).get("enabled") is not True:
                         raise ValueError("本地模型默认关闭。如需使用，请在规则配置里勾选"
                                          "“启用本地语义模型”，并确认 Ollama 已启动。")
                     text = extract_document_text(src)

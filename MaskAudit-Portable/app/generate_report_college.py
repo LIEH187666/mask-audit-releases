@@ -53,7 +53,8 @@ for idx, r in enumerate(data, 1):
     if r.get("error"):
         rows.append({"序号": idx, "项目": proj, "文件": name, "类型": r["kind"], "遮掩版本": scope,
                      "页数": r.get("pages", 0), "校名": 0, "学院": 0, "DOI": 0,
-                     "指导老师": 0, "职称": 0, "疑似人脸": 0, "人名": 0, "元数据": 0, "页码": "",
+                     "指导老师": 0, "职称": 0, "疑似人脸": 0, "人名": 0, "元数据": 0,
+                     "AI判定": 0, "OCR识别": 0, "页码": "",
                      "结论": "未检查", "说明": r["error"]})
         continue
     if r["kind"] == "申报书":
@@ -66,11 +67,16 @@ for idx, r in enumerate(data, 1):
             verdict = decl.get("verdict", "待人工")
             detail = (decl.get("detail") or r.get("note", "")
                       or ("表头未能可靠识别，建议人工核对" if verdict == "待人工" else ""))
+            if decl.get("by") == "llm" and "本地模型" not in detail:
+                detail = "本地模型判定：" + detail
+        ai_decl = 1 if decl.get("by") == "llm" else 0
         rows.append({"序号": idx, "项目": proj, "文件": name, "类型": "申报书", "遮掩版本": scope,
                      "页数": r["pages"],
                      "校名": 0, "学院": 0, "DOI": 0, "指导老师": 0, "职称": 0, "疑似人脸": 0,
                      "人名": 0,
                      "元数据": sum(1 for h in r.get("hits", []) if h.get("cat") == "文档元数据"),
+                     "AI判定": ai_decl,
+                     "OCR识别": sum(1 for h in r.get("hits", []) if h.get("by") == "ocr"),
                      "页码": "", "结论": verdict, "说明": detail})
         continue
     c = defaultdict(int); pages = defaultdict(set)
@@ -94,6 +100,10 @@ for idx, r in enumerate(data, 1):
             c["人名"] += 1
         elif cat == "文档元数据":
             c["元数据"] += 1
+        if h.get("by") == "llm":
+            c["AI判定"] += 1
+        elif h.get("by") == "ocr":
+            c["OCR识别"] += 1
     high = c["校名"] + c["DOI"] + c["指导老师"]
     mid = c["学院"] + c["职称"]
     hit_levels = {h.get("level") for h in r["hits"]
@@ -108,17 +118,18 @@ for idx, r in enumerate(data, 1):
     rows.append({"序号": idx, "项目": proj, "文件": name, "类型": r["kind"], "遮掩版本": scope, "页数": r["pages"],
                  "校名": c["校名"], "学院": c["学院"], "DOI": c["DOI"],
                  "指导老师": c["指导老师"], "职称": c["职称"], "疑似人脸": len(pages["人脸"]),
-                 "人名": c["人名"], "元数据": c["元数据"], "页码": pg,
+                 "人名": c["人名"], "元数据": c["元数据"],
+                 "AI判定": c["AI判定"], "OCR识别": c["OCR识别"], "页码": pg,
                  "结论": verdict, "说明": r.get("note", "")})
 
 wb = Workbook(); ws = wb.active; ws.title = "文件明细"
-headers = ["序号", "项目", "文件", "类型", "遮掩版本", "页数", "校名", "学院", "DOI", "指导老师", "职称", "疑似人脸", "人名", "元数据", "页码", "结论", "说明"]
+headers = ["序号", "项目", "文件", "类型", "遮掩版本", "页数", "校名", "学院", "DOI", "指导老师", "职称", "疑似人脸", "人名", "元数据", "AI判定", "OCR识别", "页码", "结论", "说明"]
 ws.append(headers)
 for cell in ws[1]:
     cell.font = Font(bold=True); cell.fill = PatternFill("solid", fgColor="DDEBF7")
 for row in rows:
     ws.append([row[h] for h in headers])
-for i, w in enumerate([6, 24, 52, 10, 12, 8, 8, 8, 8, 10, 8, 10, 8, 8, 40, 8, 30], 1):
+for i, w in enumerate([6, 24, 52, 10, 12, 8, 8, 8, 8, 10, 8, 10, 8, 8, 8, 9, 40, 8, 30], 1):
     ws.column_dimensions[ws.cell(row=1, column=i).column_letter].width = w
 ws.freeze_panes = "A2"
 
@@ -126,18 +137,18 @@ ws2 = wb.create_sheet("汇总")
 stat = defaultdict(lambda: defaultdict(int))
 for r in rows:
     s = stat[r["项目"]]
-    for k in ("校名", "学院", "DOI", "指导老师", "职称", "疑似人脸", "人名", "元数据"):
+    for k in ("校名", "学院", "DOI", "指导老师", "职称", "疑似人脸", "人名", "元数据", "AI判定", "OCR识别"):
         s[k] += r[k]
     s["files"] += 1
     if r["类型"] == "申报书":
         s["decl_" + r["结论"]] += 1
-ws2.append(["项目", "文件数", "校名", "学院", "DOI", "指导老师", "职称", "疑似人脸", "人名", "元数据", "申报书结论"])
+ws2.append(["项目", "文件数", "校名", "学院", "DOI", "指导老师", "职称", "疑似人脸", "人名", "元数据", "AI判定", "OCR识别", "申报书结论"])
 for cell in ws2[1]:
     cell.font = Font(bold=True)
 for p, s in stat.items():
     decl = [f"{k}{s['decl_' + k]}" for k in ("通过", "不通过", "待人工") if s.get("decl_" + k)]
-    ws2.append([p, s["files"], s["校名"], s["学院"], s["DOI"], s["指导老师"], s["职称"], s["疑似人脸"], s["人名"], s["元数据"], "/".join(decl)])
-for i, w in enumerate([28, 8, 8, 8, 8, 10, 8, 10, 8, 8, 14], 1):
+    ws2.append([p, s["files"], s["校名"], s["学院"], s["DOI"], s["指导老师"], s["职称"], s["疑似人脸"], s["人名"], s["元数据"], s["AI判定"], s["OCR识别"], "/".join(decl)])
+for i, w in enumerate([28, 8, 8, 8, 8, 10, 8, 10, 8, 8, 9, 9, 14], 1):
     ws2.column_dimensions[ws2.cell(row=1, column=i).column_letter].width = w
 
 ws3 = wb.create_sheet("上一轮复核")
